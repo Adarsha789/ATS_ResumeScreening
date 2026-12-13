@@ -21,6 +21,25 @@ jobs:
         run: |
           python manage.py makemigrations --check --dry-run
           python manage.py test tests
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - uses: actions/cache@v4
+        with:
+          path: .models
+          key: embed-model-Qdrant-bge-small-en-v1.5-onnx-Q
+      - name: Tests (including semantic parity with the embedding model)
+        env:
+          TEST_SEMANTIC: "1"
+        run: npm test
   docker:
     runs-on: ubuntu-latest
     steps:
