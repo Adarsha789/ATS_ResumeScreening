@@ -6,6 +6,7 @@ from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 import boto3
+import sentry_sdk
 from django.conf import settings
 from django.contrib import admin
 from django.core import mail
@@ -18,6 +19,7 @@ from moto import mock_aws
 from apps.accounts.models import User
 from apps.ats.services import store_resume
 from apps.web.ratelimit import client_ip
+from config.sentry import init_sentry
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -130,3 +132,30 @@ class LocalMediaTests(TestCase):
             self.assertEqual(r.status_code, 200)
             self.assertIn('attachment; filename="cv.txt"', r["Content-Disposition"])
             self.assertEqual(b"".join(r.streaming_content), (FIX / "resume_strong.txt").read_bytes())
+
+
+class SentryTests(TestCase):
+    def tearDown(self):
+        sentry_sdk.get_global_scope().set_client(None)
+
+    def test_off_without_dsn(self):
+        self.assertFalse(init_sentry(""))
+        self.assertFalse(sentry_sdk.get_client().is_active())
+
+    def test_on_with_dsn_and_no_personal_data(self):
+        # A real init (no network until an event is sent), so unknown or renamed options fail here.
+        self.assertTrue(init_sentry("https://key@o0.ingest.sentry.io/1", environment="staging",
+                                    traces_sample_rate=0.1))
+        client = sentry_sdk.get_client()
+        self.assertTrue(client.is_active())
+        self.assertEqual(client.options["environment"], "staging")
+        self.assertEqual(client.options["traces_sample_rate"], 0.1)
+        collected = client.options["data_collection"]
+        self.assertFalse(collected["user_info"])
+        self.assertFalse(collected["stack_frame_variables"])
+        self.assertFalse(collected["database_query_data"])
+        self.assertEqual(collected["http_bodies"], [])
+        self.assertEqual(collected["cookies"]["mode"], "off")
+        self.assertEqual(collected["url_query_params"]["mode"], "off")
+        self.assertIn("django", client.integrations)
+        self.assertIn("celery", client.integrations)

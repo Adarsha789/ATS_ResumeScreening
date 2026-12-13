@@ -49,6 +49,7 @@ certifi==2026.11.20
     #   httpcore
     #   httpx
     #   requests
+    #   sentry-sdk
 cffi==2.1.1
     # via cryptography
 cfgv==3.5.0
@@ -294,6 +295,10 @@ s3transfer==0.19.3
     #   -c requirements.txt
     #   -r requirements.txt
     #   boto3
+sentry-sdk==3.1.0
+    # via
+    #   -c requirements.txt
+    #   -r requirements.txt
 six==1.17.0
     # via
     #   -c requirements.txt
@@ -336,6 +341,7 @@ urllib3==2.8.0
     #   botocore
     #   requests
     #   responses
+    #   sentry-sdk
 vine==5.1.0
     # via
     #   -c requirements.txt
