@@ -1,0 +1,6 @@
+# Development and CI tools. Edit, then run: pip-compile requirements-dev.in
+-c requirements.txt
+-r requirements.txt
+pip-tools
+pre-commit
+ruff

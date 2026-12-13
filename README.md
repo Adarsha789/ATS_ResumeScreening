@@ -69,6 +69,17 @@ python manage.py migrate && python manage.py runserver
 
 Without `POSTGRES_HOST` it uses SQLite; without `REDIS_URL` background tasks run inline.
 
+## Dependencies
+
+`requirements.in` and `requirements-dev.in` list direct dependencies; `requirements.txt` and `requirements-dev.txt`
+are pinned with pip-tools. After editing an `.in` file:
+
+```bash
+pip-compile --strip-extras --no-emit-index-url requirements.in
+pip-compile --strip-extras --no-emit-index-url requirements-dev.in
+pip install -r requirements-dev.txt
+```
+
 ## Tests
 
 ```bash

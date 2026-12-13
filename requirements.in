@@ -1,0 +1,15 @@
+# Direct dependencies. Edit this file, then run: pip-compile requirements.in  (see requirements.txt)
+# Web
+Django>=6.0,<6.1
+psycopg[binary]>=3.2,<4
+gunicorn>=23
+whitenoise>=6.7
+# Background jobs
+celery[redis]>=5.4,<6
+redis>=5
+# Document parsing
+pypdf>=5
+python-docx>=1.1
+# Local semantic matching (CPU, ONNX; no paid API)
+fastembed>=0.5
+numpy>=1.26
