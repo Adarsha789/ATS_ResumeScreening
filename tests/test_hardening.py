@@ -2,6 +2,9 @@
 import importlib
 import io
 import os
+import secrets
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from unittest import mock
@@ -273,3 +276,18 @@ class HealthzTests(TestCase):
                 self.assertLogs("apps.web.views", "ERROR"):
             r = self.client.get("/healthz")
         self.assertEqual((r.status_code, r.json()["db"], r.json()["ok"]), (503, "error", False))
+
+
+class DeployCheckTests(TestCase):
+    def test_check_deploy_is_clean_with_production_settings(self):
+        env = {"PATH": os.environ.get("PATH", ""), "DJANGO_DEBUG": "0", "DJANGO_ALLOWED_HOSTS": "hire.example.com",
+               "DJANGO_SECRET_KEY": secrets.token_urlsafe(50)}
+        result = subprocess.run([sys.executable, "manage.py", "check", "--deploy", "--fail-level", "WARNING"],
+                                cwd=settings.BASE_DIR, env=env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("no issues", result.stdout)
+
+    @override_settings(SECURE_SSL_REDIRECT=True)
+    def test_https_redirect_exempts_healthz(self):
+        self.assertEqual(self.client.get("/healthz").status_code, 200)
+        self.assertEqual(self.client.get("/").status_code, 301)
