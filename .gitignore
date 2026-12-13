@@ -6,3 +6,5 @@ media/
 staticfiles/
 db.sqlite3
 .env
+node_modules/
+coverage/

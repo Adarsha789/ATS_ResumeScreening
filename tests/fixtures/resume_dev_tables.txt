@@ -1,0 +1,18 @@
+Anil Gurung
+anil.g@example.com | github.com/anilg | 9812345678
+PROFILE
+Full-stack engineer. 4 years of hands-on experience.
+TECHNICAL SKILLS
+Languages | C#, TypeScript, JavaScript, SQL
+Frameworks | .NET Core, React.js, Node.js, Express
+DevOps | Docker, k8s, Azure DevOps, CI/CD
+WORK HISTORY
+Software Engineer — Leapfrog Technology (Jan 2022 to present)
+- Migrated a monolith to microservices on Kubernetes, cutting deploy time by 70%
+- Built REST APIs in ASP.NET Core with SQL Server
+Associate Engineer — F1Soft (July 2020 - Dec 2021)
+- Developed React front-ends for 3 banking apps
+PROJECTS
+Expense tracker | Next.js, PostgreSQL, Prisma
+EDUCATION
+B.E. Computer Engineering, Kathmandu University (2016 - 2020)

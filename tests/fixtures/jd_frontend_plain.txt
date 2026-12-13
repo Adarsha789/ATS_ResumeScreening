@@ -1,0 +1,2 @@
+Frontend Engineer
+We are looking for a frontend engineer with 5+ years of experience building web apps with React and TypeScript. You will work closely with designers to build accessible, fast user interfaces, write unit tests with Jest, and review code from other engineers. Experience with Next.js, GraphQL and CI/CD pipelines is a plus. A degree in computer science or equivalent experience is preferred.

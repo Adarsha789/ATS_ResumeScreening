@@ -10,6 +10,9 @@ Each phase is one branch and one PR.
 |---|---|---|
 | 1 | Code hardening | Done (`phase-1-hardening`) |
 | 2 | Docker: production image and compose stack | Done (`phase-2-docker`, on top of Phase 1) |
+| 3a | Next.js move: TypeScript matching engine with parity tests | Done (`phase-3a-engine-ts`) |
+| 3b | Next.js move: the app (pages, auth, recruiter/candidate flows, admin, S3, Sentry) | Not started |
+| 3c | Next.js move: Docker/CI/docs switch-over, delete Django and Python | Not started |
 
 ## Phase 1: Code hardening
 
@@ -75,3 +78,21 @@ web 768 MB [165], worker 640 MB [123]. Loading the model adds about 180 MB per G
 2. Cloudflare: proxied DNS record for the domain, SSL/TLS mode "Full (strict)".
 3. EC2 security group: allow 80 and 443 in (ideally only from Cloudflare ranges) and SSH from your IP only.
 4. Check https://www.cloudflare.com/ips/ now and then; update `docker/Caddyfile.prod` if the ranges change.
+
+## Phase 3: Move from Django to Next.js
+
+Three PRs, merged in order, so `main` works after each one.
+
+### 3a: TypeScript engine
+
+- [x] `src/engine/` ports `engine/` module by module with no framework imports (ESLint enforces it).
+      `py.ts` reproduces Python's text semantics: Unicode `\w \d \s \b`, `split/strip/splitlines`,
+      round-half-even, Devanagari digits.
+- [x] Embeddings: the same Qdrant `bge-small-en-v1.5` ONNX file the Python engine used, through
+      transformers.js (CLS pooling). Vectors agree to 3e-5.
+- [x] Parity baseline `tests/parity/golden.json`, recorded from the Python engine over 9 text fixtures plus
+      PDF/DOCX copies. Every step matches exactly; all 24 semantic scores are identical (requirement scores
+      within 0.001). The only accepted difference is which owned skill is named as "via" for an implied
+      skill, which was random in Python; a test checks the TypeScript choice is always valid.
+- [x] CI job: type-check, ESLint, Vitest (including the semantic test with a cached model).
+- Local Node 22 is needed (`node --version`); the Django app is unchanged in this PR.
