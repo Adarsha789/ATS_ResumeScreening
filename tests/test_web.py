@@ -222,3 +222,9 @@ class FlowTests(TestCase):
 
     def test_healthz(self):
         self.assertEqual(self.client.get("/healthz").json(), {"ok": True, "db": "ok", "redis": "skipped"})
+
+    @override_settings(ALLOWED_HOSTS=["hire.example.com"], SECURE_SSL_REDIRECT=True)
+    def test_healthz_skips_host_check_and_https_redirect(self):
+        # Container healthchecks hit 127.0.0.1 over plain HTTP; production only allows the public domain.
+        self.assertTrue(self.client.get("/healthz", HTTP_HOST="127.0.0.1:8000").json()["ok"])
+        self.assertEqual(self.client.get("/", HTTP_HOST="127.0.0.1:8000").status_code, 400)
