@@ -12,7 +12,7 @@ Each phase is one branch and one PR.
 | 2 | Docker: production image and compose stack | Done (`phase-2-docker`, on top of Phase 1) |
 | 3a | Next.js move: TypeScript matching engine with parity tests | Done (`phase-3a-engine-ts`) |
 | 3b | Next.js move: the app (pages, auth, recruiter/candidate flows, admin, S3, Sentry) | Done (`phase-3b-nextjs`) |
-| 3c | Next.js move: Docker/CI/docs switch-over, delete Django and Python | Not started |
+| 3c | Next.js move: Docker/CI/docs switch-over, delete Django and Python | Done (`phase-3c-switch-over`) |
 
 ## Phase 1: Code hardening
 
@@ -36,11 +36,14 @@ Each phase is one branch and one PR.
 
 ### Settings to create in SSM for production (`/ats/prod/NAME`)
 
-Secrets as SecureString: `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `EMAIL_HOST_PASSWORD`, `SENTRY_DSN`, `ADMIN_URL`.
+Current list (updated in Phase 3c for the Next.js app):
 
-Plain String: `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`, `DOMAIN`, `DJANGO_SECURE=1`,
-`AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME=ap-south-1`, `BRAND_NAME`, `COMPANY_NAME`,
-`SUPPORT_EMAIL`, `DEFAULT_FROM_EMAIL`, `EMAIL_HOST`, `EMAIL_HOST_USER`, `SENTRY_ENVIRONMENT`.
+Secrets as SecureString: `POSTGRES_PASSWORD` (letters and digits only: it goes inside the database URL),
+`SMTP_PASSWORD`, `SENTRY_DSN`, `ADMIN_URL`.
+
+Plain String: `SITE_URL` (`https://your.domain`; https turns on secure cookies and HSTS), `DOMAIN`,
+`AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME=ap-south-1`, `BRAND_NAME`, `COMPANY_NAME`, `BRAND_MARK`,
+`SUPPORT_EMAIL`, `DEFAULT_FROM_EMAIL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SENTRY_ENVIRONMENT`.
 
 ### Manual steps (Phase 1)
 
@@ -50,9 +53,10 @@ Plain String: `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`,
    `s3:prefix` condition of `media/*`). Without ListBucket, S3 answers 403 instead of 404 for a missing key and
    every upload fails, because the app checks that a file name is free before writing.
 2. Make `ADMIN_URL` unguessable (e.g. `manage-<random>/`).
-3. After the first deploy: `createsuperuser`, then `totp_enroll <email>` on the server and scan the QR code.
-   Don't paste the output anywhere; it is a login secret.
-4. Developers: `pip install -r requirements-dev.txt && pre-commit install`.
+3. After the first deploy, on the server: `docker compose -f docker-compose.prod.yml run --rm web create-admin <email>`,
+   then `... run --rm web totp-enroll <email>` and scan the QR code. Don't paste the output anywhere; it is a
+   login secret. (Updated in 3c; these were `createsuperuser` and `totp_enroll`.)
+4. Developers: Node 22, `npm ci`; optionally `pre-commit install` for the gitleaks hook.
 
 ## Phase 2: Docker
 
@@ -124,4 +128,33 @@ image over. Every page, form and rule of the Django app is ported.
       like a browser without JavaScript (`npm run test:e2e`, a CI job with a Postgres service).
 - Found while testing: in Next 16.5 a form whose server action is bound to an argument and used with
   `useActionState` never answers when submitted without JavaScript, so ids travel in hidden fields.
+
+### 3c: Switch-over
+
+- [x] `Dockerfile` builds the Next.js app on Node 22 (pinned by digest): standalone server, worker and CLI bundled
+      with esbuild into `dist/`, the embedding model baked in (CI proves it loads with networking off), ONNX
+      runtime trimmed to CPU linux/x64. Non-root `node` user, `HEALTHCHECK` on `/healthz`. Image is about 527 MB.
+- [x] `docker/entrypoint.sh`: `web` (migrate with retries, then serve on :3000), `worker`, `migrate`,
+      `create-admin`, `totp-enroll`. Compose files build `DATABASE_URL` from `POSTGRES_*`; the worker waits for a
+      healthy web (migrations) and has a heartbeat healthcheck; `WORKER_CONCURRENCY` replaces the Gunicorn and
+      Celery counts. Caddy proxies to `web:3000`.
+- [x] Tested locally: the full compose stack through Caddy (sign-up, job, bulk upload scored by the worker with
+      the embedding model, admin routing, `create-admin` and `totp-enroll` containers).
+- [x] CI: Node checks, end-to-end tests on Postgres, image build. The Python job is gone.
+- [x] Django, the Python engine, templates, static files, requirements and ruff are deleted. The parity baseline
+      `tests/parity/golden.json` stays as the record of the Python engine's behaviour.
+
+### Manual steps (Phase 3c)
+
+1. SSM `/ats/prod/*`: delete `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`,
+   `DJANGO_SECURE`, `DJANGO_HSTS_PRELOAD`, `DJANGO_DEBUG`, `EMAIL_BACKEND`, `EMAIL_USE_TLS`, `GUNICORN_*`,
+   `CELERY_CONCURRENCY` if you created them. Rename `EMAIL_HOST` → `SMTP_HOST`, `EMAIL_PORT` → `SMTP_PORT`,
+   `EMAIL_HOST_USER` → `SMTP_USER`, `EMAIL_HOST_PASSWORD` → `SMTP_PASSWORD`. Make sure `SITE_URL` starts with
+   `https://` and `POSTGRES_PASSWORD` has only letters and digits.
+2. `ADMIN_URL` no longer needs a trailing slash (`manage-7f3k9` and `manage-7f3k9/` both work).
+3. The S3 role no longer needs `s3:ListBucket` (file names are random, so nothing checks for a free name);
+   keeping it is harmless.
+4. Nothing was deployed from Django, so there is no data to move. On a machine that ran the old local stack,
+   the Postgres volume still holds the old Django tables next to the new ones; `docker compose down -v` starts
+   clean.
 
