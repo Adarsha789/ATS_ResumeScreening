@@ -45,6 +45,8 @@ docker compose run --rm web manage createsuperuser
    - `DJANGO_SECURE=1`, strong `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD`
    - SMTP settings (any transactional email provider) so password reset works
 4. `docker compose up -d --build`, then `docker compose run --rm web manage createsuperuser`.
+   The admin lives at `ADMIN_URL` and requires a TOTP code: run `docker compose run --rm web manage totp_enroll
+   <email>` and scan the QR code with an authenticator app.
 5. Submit `https://hire.yourdomain.com/sitemap.xml` in Google Search Console.
 
 Caddy gets and renews the TLS certificate automatically.

@@ -92,7 +92,12 @@ django==6.0.11
     # via
     #   -c requirements.txt
     #   -r requirements.txt
+    #   django-otp
     #   django-storages
+django-otp==1.8.1
+    # via
+    #   -c requirements.txt
+    #   -r requirements.txt
 django-storages==1.14.6
     # via
     #   -c requirements.txt
@@ -275,6 +280,10 @@ pyyaml==6.0.4
     #   moto
     #   pre-commit
     #   responses
+qrcode==8.2
+    # via
+    #   -c requirements.txt
+    #   -r requirements.txt
 redis==8.2.0
     # via
     #   -c requirements.txt

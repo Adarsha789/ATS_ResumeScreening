@@ -17,3 +17,5 @@ numpy>=1.26
 django-storages[s3]>=1.14
 # Optional error reporting (when SENTRY_DSN is set)
 sentry-sdk[django,celery]>=2
+# Admin two-factor login (TOTP)
+django-otp[qrcode]>=1.6

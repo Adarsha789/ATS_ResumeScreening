@@ -1,4 +1,6 @@
 """Production hardening: branding, client IP, storage, Sentry, admin 2FA, health check, deploy checks."""
+import importlib
+import io
 import os
 import tempfile
 from pathlib import Path
@@ -10,15 +12,19 @@ import sentry_sdk
 from django.conf import settings
 from django.contrib import admin
 from django.core import mail
+from django.core.management import CommandError, call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory, TestCase, override_settings
-from django.urls import reverse
+from django.urls import clear_url_caches, reverse
+from django_otp.oath import TOTP
+from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from moto import mock_aws
 
 from apps.accounts.models import User
 from apps.ats.services import store_resume
 from apps.web.ratelimit import client_ip
+from config import urls as config_urls
 from config.sentry import init_sentry
 
 FIX = Path(__file__).parent / "fixtures"
@@ -159,3 +165,86 @@ class SentryTests(TestCase):
         self.assertEqual(collected["url_query_params"]["mode"], "off")
         self.assertIn("django", client.integrations)
         self.assertIn("celery", client.integrations)
+
+
+class AdminTwoFactorTests(TestCase):
+    def setUp(self):
+        self.staff = User.objects.create_superuser("admin@example.com", "S3cure-pass!")
+        self.login_url = reverse("admin:login")
+
+    def token(self, device):
+        return TOTP(device.bin_key, device.step, device.t0, device.digits, device.drift).token()
+
+    def test_password_alone_is_refused(self):
+        TOTPDevice.objects.create(user=self.staff, name="phone", confirmed=True)
+        r = self.client.post(self.login_url, {"username": "admin@example.com", "password": "S3cure-pass!",
+                                              "next": reverse("admin:index")})
+        self.assertEqual(r.status_code, 200)  # form shown again
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 302)  # still sent to login
+
+    def test_password_and_valid_code_logs_in(self):
+        device = TOTPDevice.objects.create(user=self.staff, name="phone", confirmed=True)
+        r = self.client.post(self.login_url, {"username": "admin@example.com", "password": "S3cure-pass!",
+                                              "otp_device": device.persistent_id, "otp_token": self.token(device),
+                                              "next": reverse("admin:index")})
+        self.assertRedirects(r, reverse("admin:index"))
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
+
+    def test_logged_in_staff_without_otp_cannot_open_admin(self):
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 302)
+
+    def test_wrong_code_is_refused(self):
+        device = TOTPDevice.objects.create(user=self.staff, name="phone", confirmed=True)
+        bad = f"{(int(self.token(device)) + 1) % 1_000_000:06d}"
+        self.client.post(self.login_url, {"username": "admin@example.com", "password": "S3cure-pass!",
+                                          "otp_device": device.persistent_id, "otp_token": bad})
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 302)
+
+
+class AdminUrlTests(TestCase):
+    def tearDown(self):
+        importlib.reload(config_urls)
+        clear_url_caches()
+
+    def load_urls(self, admin_url):
+        with override_settings(ADMIN_URL=admin_url):
+            importlib.reload(config_urls)
+        clear_url_caches()
+
+    def test_admin_path_from_settings(self):
+        self.load_urls("manage-7f3k9/")
+        self.assertEqual(reverse("admin:index"), "/manage-7f3k9/")
+        self.assertEqual(self.client.get("/manage-7f3k9/").status_code, 302)  # to its login page
+        self.assertEqual(self.client.get("/admin/").status_code, 404)
+
+    def test_default_admin_path(self):
+        self.assertEqual(reverse("admin:index"), "/admin/")
+
+
+class TotpEnrollCommandTests(TestCase):
+    def run_command(self, *args):
+        out = io.StringIO()
+        call_command("totp_enroll", *args, stdout=out)
+        return out.getvalue()
+
+    def test_creates_confirmed_device_and_prints_link(self):
+        staff = User.objects.create_superuser("admin@example.com", "S3cure-pass!")
+        out = self.run_command("ADMIN@example.com")
+        device = TOTPDevice.objects.get(user=staff)
+        self.assertTrue(device.confirmed)
+        self.assertIn(device.config_url, out)
+        self.assertIn(f"issuer={settings.BRAND_NAME.replace(' ', '%20')}", device.config_url)
+
+    def test_refuses_non_staff_and_duplicates(self):
+        User.objects.create_user("seeker@example.com", "S3cure-pass!", account_type=User.CANDIDATE)
+        with self.assertRaisesMessage(CommandError, "not a staff user"):
+            self.run_command("seeker@example.com")
+        with self.assertRaisesMessage(CommandError, "No user"):
+            self.run_command("nobody@example.com")
+        User.objects.create_superuser("admin@example.com", "S3cure-pass!")
+        self.run_command("admin@example.com")
+        with self.assertRaisesMessage(CommandError, "--replace"):
+            self.run_command("admin@example.com")
+        self.run_command("admin@example.com", "--replace")
+        self.assertEqual(TOTPDevice.objects.filter(user__email="admin@example.com").count(), 1)
