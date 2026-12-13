@@ -1,49 +1,51 @@
-# IQ Hire: one image for the web app and the background worker.
-# Base image pinned by digest (python 3.12.16, Debian bookworm). Bump both together.
-ARG PYTHON_IMAGE=python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+# IQ Hire: one image for the Next.js web app and the scoring worker.
+# Base image pinned by digest (node 22.24.0, Debian bookworm slim). Bump both together.
+ARG NODE_IMAGE=node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
-# ---- build: dependencies and the embedding model ----
-FROM ${PYTHON_IMAGE} AS build
-
-ENV PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
-
-RUN python -m venv /opt/venv
-ENV PATH=/opt/venv/bin:$PATH
-
-COPY requirements.txt /tmp/requirements.txt
-RUN pip install -r /tmp/requirements.txt
-
-# Bake the embedding model (~130 MB) into the image so production never downloads it at runtime.
-RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir='/opt/models')"
+# ---- build: dependencies, the app, the worker bundle and the embedding model ----
+FROM ${NODE_IMAGE} AS build
+ENV NEXT_TELEMETRY_DISABLED=1
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+RUN npm run build
+# Bake the embedding model into the image (and prove it runs) so production never downloads it.
+RUN MODEL_CACHE_DIR=/opt/models node dist/fetch-model.mjs
+# onnxruntime-node ships every platform and GPU providers; keep the CPU build for linux/x64 only.
+RUN cd node_modules/onnxruntime-node/bin/napi-v6 \
+ && find . -mindepth 2 -maxdepth 2 -type d ! -path ./linux/x64 -exec rm -rf {} + \
+ && rm -f linux/x64/libonnxruntime_providers_cuda.so linux/x64/libonnxruntime_providers_tensorrt.so
 
 # ---- runtime ----
-FROM ${PYTHON_IMAGE} AS runtime
-
-ENV PATH=/opt/venv/bin:$PATH \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
+FROM ${NODE_IMAGE} AS runtime
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0 \
     MODEL_CACHE_DIR=/opt/models \
+    HF_HUB_OFFLINE=1 \
     MEDIA_ROOT=/data/media
-
-RUN useradd --create-home --uid 1000 app && mkdir -p /data/media && chown app:app /data/media
-
-COPY --from=build /opt/venv /opt/venv
-COPY --from=build --chown=app:app /opt/models /opt/models
-
+RUN mkdir -p /data/media && chown node:node /data/media
 WORKDIR /app
-COPY --chown=app:app . .
-RUN sed -i 's/\r$//' docker/entrypoint.sh && chmod +x docker/entrypoint.sh
-
-# Static files are built into the image and served by WhiteNoise.
-RUN DJANGO_SECRET_KEY=build-only python manage.py collectstatic --noinput && chown -R app:app staticfiles
-
-USER app
-EXPOSE 8000
+# Next.js standalone server (only the packages it traced), its static files, migrations and the worker bundle.
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
+COPY --from=build --chown=node:node /app/drizzle ./drizzle
+COPY --from=build --chown=node:node /app/dist ./dist
+# Loaded at runtime by the embedding code; the tracer does not see the native binding.
+COPY --from=build --chown=node:node /app/node_modules/@huggingface/transformers ./node_modules/@huggingface/transformers
+COPY --from=build --chown=node:node /app/node_modules/onnxruntime-node ./node_modules/onnxruntime-node
+COPY --from=build --chown=node:node /app/node_modules/onnxruntime-common ./node_modules/onnxruntime-common
+COPY --from=build --chown=node:node /opt/models /opt/models
+COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/entrypoint
+USER node
+EXPOSE 3000
 
 # Web healthcheck; compose overrides it for the worker.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD ["python", "-c", "import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status == 200 else 1)"]
+  CMD ["node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
-ENTRYPOINT ["/app/docker/entrypoint.sh"]
+ENTRYPOINT ["entrypoint"]
 CMD ["web"]

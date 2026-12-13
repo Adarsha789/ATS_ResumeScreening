@@ -16,15 +16,14 @@ x-app: &app
   restart: unless-stopped
   env_file: .env
   environment:
-    POSTGRES_HOST: db
+    # Use a URL-safe POSTGRES_PASSWORD (letters and digits): it is placed inside this URL.
+    DATABASE_URL: postgres://${POSTGRES_USER:-ats}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-ats}
     REDIS_URL: redis://redis:6379/0
     MEDIA_ROOT: /data/media
-    # docker/Caddyfile.prod overwrites CF-Connecting-IP with the verified client IP, so Django can trust it.
+    # docker/Caddyfile.prod overwrites CF-Connecting-IP with the verified client IP, so the app can trust it.
     TRUST_CLOUDFLARE: "1"
-    # Each process loads its own copy of the embedding model, so keep these small on 2 GB.
-    GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
-    GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
-    CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-1}
+    # Scoring jobs the worker runs at once (one model copy is shared by them).
+    WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
   volumes:
     - media:/data/media
   depends_on:
@@ -48,12 +47,15 @@ services:
     <<: *app
     command: ["worker"]
     stop_grace_period: 60s
-    healthcheck:
-      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME --timeout 10 >/dev/null"]
+    depends_on:
+      web:
+        condition: service_healthy  # web runs the migrations
+    healthcheck:  # the worker refreshes a heartbeat file every 30 s
+      test: ["CMD", "node", "-e", "const t = +require('fs').readFileSync('/tmp/worker-heartbeat', 'utf8'); process.exit(Date.now() - t < 120000 ? 0 : 1)"]
       interval: 60s
-      timeout: 20s
+      timeout: 10s
       retries: 3
-      start_period: 60s
+      start_period: 90s
     deploy:
       resources:
         limits:
