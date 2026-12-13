@@ -6,13 +6,14 @@ ARG NODE_IMAGE=node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d14
 FROM ${NODE_IMAGE} AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
-COPY package.json package-lock.json ./
+# .npmrc skips onnxruntime-node's GPU download (CPU only; no extra network dependency at install).
+COPY package.json package-lock.json .npmrc ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 # Bake the embedding model into the image (and prove it runs) so production never downloads it.
 RUN MODEL_CACHE_DIR=/opt/models node dist/fetch-model.mjs
-# onnxruntime-node ships every platform and GPU providers; keep the CPU build for linux/x64 only.
+# onnxruntime-node ships every platform; keep the CPU build for linux/x64 only.
 RUN cd node_modules/onnxruntime-node/bin/napi-v6 \
  && find . -mindepth 2 -maxdepth 2 -type d ! -path ./linux/x64 -exec rm -rf {} + \
  && rm -f linux/x64/libonnxruntime_providers_cuda.so linux/x64/libonnxruntime_providers_tensorrt.so
