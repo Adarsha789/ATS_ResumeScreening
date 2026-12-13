@@ -1,7 +1,7 @@
-# Quick Hire
+# IQ Hire
 
-**Explainable AI applicant tracking system for South Asia.** The product and company names come from
-`BRAND_NAME` and `COMPANY_NAME`.
+**Explainable AI applicant tracking system for South Asia, developed by Unreal IQ Solutions.** The product and
+company names come from `BRAND_NAME` and `COMPANY_NAME`.
 
 Two-sided hiring platform:
 
@@ -34,6 +34,17 @@ docker compose up -d --build
 docker compose run --rm web manage createsuperuser
 # open http://localhost  (admin at /admin/)
 ```
+
+## Production on AWS (2 GB server)
+
+`docker-compose.prod.yml` runs a prebuilt image from ECR behind Cloudflare (`docker/Caddyfile.prod`), with memory
+limits sized for a t3.small. See [docs/ROADMAP.md](docs/ROADMAP.md) for progress and the manual AWS steps.
+
+```bash
+ECR_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/ats-hire IMAGE_TAG=<tag> make up PROD=1
+```
+
+`make dev | test | lint | up | down | logs` cover day-to-day work (`make lint` needs `pip install -r requirements-dev.txt`).
 
 ## Deploy to a VPS (Ubuntu, 4 GB RAM recommended)
 

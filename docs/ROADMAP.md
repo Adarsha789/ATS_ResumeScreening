@@ -9,11 +9,11 @@ Each phase is one branch and one PR.
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Code hardening | Done (`phase-1-hardening`) |
-| 2 | Docker: production image and compose stack | In review (PR #1); rebase onto Phase 1 before merging |
+| 2 | Docker: production image and compose stack | Done (`phase-2-docker`, on top of Phase 1) |
 
 ## Phase 1: Code hardening
 
-- [x] Branding from env only (`BRAND_NAME` default "Quick Hire", `COMPANY_NAME` defaults to it, logo letters from `BRAND_MARK`). No hard-coded
+- [x] Branding from env only (defaults: `BRAND_NAME` "IQ Hire", `COMPANY_NAME` "Unreal IQ Solutions", `BRAND_MARK` "IQ"). No hard-coded
       product or company names; Postgres DB/user defaults are `ats`, the image is `ats-hire`.
 - [x] Rate-limit client IP: `TRUST_CLOUDFLARE=1` reads `CF-Connecting-IP`; otherwise `TRUSTED_PROXY_COUNT`
       (default 1) picks the `X-Forwarded-For` entry added by our own proxies. Client-sent values are ignored.
@@ -36,7 +36,7 @@ Each phase is one branch and one PR.
 Secrets as SecureString: `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `EMAIL_HOST_PASSWORD`, `SENTRY_DSN`, `ADMIN_URL`.
 
 Plain String: `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`, `DOMAIN`, `DJANGO_SECURE=1`,
-`TRUST_CLOUDFLARE=1`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME=ap-south-1`, `BRAND_NAME`, `COMPANY_NAME`,
+`AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME=ap-south-1`, `BRAND_NAME`, `COMPANY_NAME`,
 `SUPPORT_EMAIL`, `DEFAULT_FROM_EMAIL`, `EMAIL_HOST`, `EMAIL_HOST_USER`, `SENTRY_ENVIRONMENT`.
 
 ### Manual steps (Phase 1)
@@ -50,3 +50,28 @@ Plain String: `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`,
 3. After the first deploy: `createsuperuser`, then `totp_enroll <email>` on the server and scan the QR code.
    Don't paste the output anywhere; it is a login secret.
 4. Developers: `pip install -r requirements-dev.txt && pre-commit install`.
+
+## Phase 2: Docker
+
+- [x] Multi-stage `Dockerfile`: base image pinned by digest, non-root user (uid 1000), `HEALTHCHECK` on `/healthz`,
+      embedding model baked in (loads with networking disabled). Image is about 513 MB.
+- [x] `/healthz` is answered before host validation and HTTPS redirect, so container checks on `127.0.0.1` work when
+      `ALLOWED_HOSTS` lists only the public domain. Still queries the database. Tested.
+- [x] `docker-compose.yml` stays the local stack; its worker gets a Celery ping healthcheck.
+- [x] `docker-compose.prod.yml` for 2 GB: web/worker run `${ECR_IMAGE}:${IMAGE_TAG}` (no build), memory limits, worker
+      and server counts from `GUNICORN_WORKERS` / `GUNICORN_THREADS` / `CELERY_CONCURRENCY` (defaults 2 / 4 / 1),
+      healthchecks and `restart: unless-stopped` on every service, log rotation, only Caddy publishes 80/443.
+- [x] `docker/Caddyfile.prod`: trusts Cloudflare IP ranges, reads `CF-Connecting-IP`, and overwrites both
+      `CF-Connecting-IP` and `X-Forwarded-For` with the verified client IP. The prod compose file sets
+      `TRUST_CLOUDFLARE=1` to match. Tested: forged headers from non-Cloudflare sources are discarded.
+- [x] `Makefile`: `dev`, `test`, `lint` (ruff + `check --deploy`), `up`, `down`, `logs` (`PROD=1` for the prod file).
+
+Memory budget (limits; measured at idle in brackets): caddy 128 MB [41], redis 128 MB [5], postgres 384 MB [38],
+web 768 MB [165], worker 640 MB [123]. Loading the model adds about 180 MB per Gunicorn worker or Celery child.
+
+### Manual steps on the server (Phase 2)
+
+1. Add a 2 GB swap file (the limits add up to about 2 GB, so swap absorbs spikes).
+2. Cloudflare: proxied DNS record for the domain, SSL/TLS mode "Full (strict)".
+3. EC2 security group: allow 80 and 443 in (ideally only from Cloudflare ranges) and SSH from your IP only.
+4. Check https://www.cloudflare.com/ips/ now and then; update `docker/Caddyfile.prod` if the ranges change.
