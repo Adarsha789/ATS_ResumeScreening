@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Quick Hire (product and company names come from `BRAND_NAME` / `COMPANY_NAME` / `BRAND_MARK` env vars; never hard-code them): a Django 6 two-sided ATS (recruiters rank and manage applicants, job seekers check resumes and apply), aimed at South Asia. Scoring is done by a local, explainable matching engine with no paid AI API.
+IQ Hire by Unreal IQ Solutions (product and company names come from `BRAND_NAME` / `COMPANY_NAME` / `BRAND_MARK` env vars; never hard-code them): a Django 6 two-sided ATS (recruiters rank and manage applicants, job seekers check resumes and apply), aimed at South Asia. Scoring is done by a local, explainable matching engine with no paid AI API.
 
 ## Commands
 

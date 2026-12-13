@@ -1,7 +1,7 @@
-# Quick Hire
+# IQ Hire
 
-**Explainable AI applicant tracking system for South Asia.** The product and company names come from
-`BRAND_NAME` and `COMPANY_NAME`.
+**Explainable AI applicant tracking system for South Asia, developed by Unreal IQ Solutions.** The product and
+company names come from `BRAND_NAME` and `COMPANY_NAME`.
 
 Two-sided hiring platform:
 

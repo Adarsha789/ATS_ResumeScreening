@@ -1,4 +1,4 @@
-# Quick Hire developer shortcuts.
+# IQ Hire developer shortcuts.
 #   make dev | test | lint          local virtualenv (.venv)
 #   make up | down | logs           local Docker stack (docker-compose.yml)
 #   make up PROD=1                  production stack (docker-compose.prod.yml; needs ECR_IMAGE, IMAGE_TAG, .env)

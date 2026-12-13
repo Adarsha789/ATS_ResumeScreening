@@ -1,4 +1,4 @@
-# Quick Hire: production stack for a single 2 GB server (EC2 t3.small).
+# IQ Hire: production stack for a single 2 GB server (EC2 t3.small).
 # The app image is built by CI and pulled from ECR; nothing is built on the server.
 #   ECR_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/ats-hire IMAGE_TAG=<git sha> \
 #     docker compose -f docker-compose.prod.yml up -d

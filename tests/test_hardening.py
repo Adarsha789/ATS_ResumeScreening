@@ -302,16 +302,16 @@ class BrandMarkTests(TestCase):
     def test_default_brand_and_logo_letters(self):
         r = self.client.get(reverse("web:home"))
         self.assertContains(r, f'<span class="logo-mark" aria-hidden="true">{settings.BRAND_MARK}</span>', count=2)
-        self.assertNotContains(r, "UnrealIQ")
+        self.assertContains(r, f"<small>by {settings.COMPANY_NAME}</small>")
 
-    @override_settings(BRAND_NAME="Quick Hire", COMPANY_NAME="Quick Hire", BRAND_MARK="QH")
+    @override_settings(BRAND_NAME="Acme Hire", COMPANY_NAME="Acme Hire", BRAND_MARK="AH")
     def test_no_by_line_when_company_is_the_brand(self):
         r = self.client.get(reverse("web:home"))
-        self.assertContains(r, "Quick Hire")
-        self.assertNotContains(r, "by Quick Hire")
+        self.assertContains(r, "Acme Hire")
+        self.assertNotContains(r, "by Acme Hire")
         self.assertNotContains(r, "developed by")
 
-    @override_settings(BRAND_NAME="Quick Hire", COMPANY_NAME="Acme Labs")
+    @override_settings(BRAND_NAME="Acme Hire", COMPANY_NAME="Acme Labs")
     def test_by_line_when_company_differs(self):
         r = self.client.get(reverse("web:home"))
         self.assertContains(r, "<small>by Acme Labs</small>", html=False)
