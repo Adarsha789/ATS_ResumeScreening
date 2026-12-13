@@ -13,7 +13,7 @@ Each phase is one branch and one PR.
 
 ## Phase 1: Code hardening
 
-- [x] Branding from env only (`BRAND_NAME` default "ATS Hire", `COMPANY_NAME` defaults to it). No hard-coded
+- [x] Branding from env only (`BRAND_NAME` default "Quick Hire", `COMPANY_NAME` defaults to it, logo letters from `BRAND_MARK`). No hard-coded
       product or company names; Postgres DB/user defaults are `ats`, the image is `ats-hire`.
 - [x] Rate-limit client IP: `TRUST_CLOUDFLARE=1` reads `CF-Connecting-IP`; otherwise `TRUSTED_PROXY_COUNT`
       (default 1) picks the `X-Forwarded-For` entry added by our own proxies. Client-sent values are ignored.

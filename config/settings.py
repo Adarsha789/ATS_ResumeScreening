@@ -36,8 +36,10 @@ TRUST_CLOUDFLARE = env_bool("TRUST_CLOUDFLARE", False)
 TRUSTED_PROXY_COUNT = int(env("TRUSTED_PROXY_COUNT", "1"))
 
 # Branding and canonical URL (used in SEO tags, sitemaps, emails)
-BRAND_NAME = env("BRAND_NAME", "ATS Hire")
+BRAND_NAME = env("BRAND_NAME", "Quick Hire")
 COMPANY_NAME = env("COMPANY_NAME", BRAND_NAME)
+# Letters in the logo badge; defaults to the brand's initials ("Quick Hire" -> "QH").
+BRAND_MARK = env("BRAND_MARK", "".join(w[0] for w in BRAND_NAME.split()[:2]).upper() or "H")
 SITE_URL = env("SITE_URL", "http://localhost:8000").rstrip("/")
 SUPPORT_EMAIL = env("SUPPORT_EMAIL", "support@example.com")
 

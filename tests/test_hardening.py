@@ -47,7 +47,7 @@ class BrandingTests(TestCase):
         self.client.post(reverse("accounts:password_reset"), {"email": "seeker@example.com"})
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn(settings.BRAND_NAME, mail.outbox[0].subject)
-        self.assertIn(f"{settings.BRAND_NAME}, by {settings.COMPANY_NAME}", mail.outbox[0].body)
+        self.assertIn(settings.BRAND_NAME, mail.outbox[0].body.splitlines()[-1])
 
 
 class ClientIpTests(TestCase):
@@ -296,3 +296,22 @@ class DeployCheckTests(TestCase):
     def test_https_redirect_exempts_healthz(self):
         self.assertEqual(self.client.get("/healthz").status_code, 200)
         self.assertEqual(self.client.get("/").status_code, 301)
+
+
+class BrandMarkTests(TestCase):
+    def test_default_brand_and_logo_letters(self):
+        r = self.client.get(reverse("web:home"))
+        self.assertContains(r, f'<span class="logo-mark" aria-hidden="true">{settings.BRAND_MARK}</span>', count=2)
+        self.assertNotContains(r, "UnrealIQ")
+
+    @override_settings(BRAND_NAME="Quick Hire", COMPANY_NAME="Quick Hire", BRAND_MARK="QH")
+    def test_no_by_line_when_company_is_the_brand(self):
+        r = self.client.get(reverse("web:home"))
+        self.assertContains(r, "Quick Hire")
+        self.assertNotContains(r, "by Quick Hire")
+        self.assertNotContains(r, "developed by")
+
+    @override_settings(BRAND_NAME="Quick Hire", COMPANY_NAME="Acme Labs")
+    def test_by_line_when_company_differs(self):
+        r = self.client.get(reverse("web:home"))
+        self.assertContains(r, "<small>by Acme Labs</small>", html=False)

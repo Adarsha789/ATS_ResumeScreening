@@ -1,4 +1,4 @@
-# ATS Hire
+# Quick Hire
 
 **Explainable AI applicant tracking system for South Asia.** The product and company names come from
 `BRAND_NAME` and `COMPANY_NAME`.
