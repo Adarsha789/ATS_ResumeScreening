@@ -1,4 +1,4 @@
-// UnrealIQ Hire: small progressive enhancements. Every page works without JavaScript.
+// Small progressive enhancements. Every page works without JavaScript.
 (function () {
   "use strict";
 

@@ -1,6 +1,7 @@
-# UnrealIQ Hire
+# ATS Hire
 
-**Explainable AI applicant tracking system for South Asia, developed by UnrealIQ Solutions.**
+**Explainable AI applicant tracking system for South Asia.** The product and company names come from
+`BRAND_NAME` and `COMPANY_NAME`.
 
 Two-sided hiring platform:
 
@@ -51,7 +52,7 @@ Caddy gets and renews the TLS certificate automatically.
 ### Backups
 
 ```bash
-docker compose exec db pg_dump -U unrealiq unrealiq | gzip > backup-$(date +%F).sql.gz
+docker compose exec db pg_dump -U ats ats | gzip > backup-$(date +%F).sql.gz
 docker run --rm -v resumescreening_media:/m -v "$PWD":/b alpine tar czf /b/media-$(date +%F).tgz -C /m .
 ```
 

@@ -1,4 +1,4 @@
-"""Settings for UnrealIQ Hire. Everything deploy-specific comes from environment variables."""
+"""Django settings. Everything deploy-specific comes from environment variables."""
 import os
 from pathlib import Path
 
@@ -31,8 +31,8 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
 # Branding and canonical URL (used in SEO tags, sitemaps, emails)
-BRAND_NAME = env("BRAND_NAME", "UnrealIQ Hire")
-COMPANY_NAME = env("COMPANY_NAME", "UnrealIQ Solutions")
+BRAND_NAME = env("BRAND_NAME", "ATS Hire")
+COMPANY_NAME = env("COMPANY_NAME", BRAND_NAME)
 SITE_URL = env("SITE_URL", "http://localhost:8000").rstrip("/")
 SUPPORT_EMAIL = env("SUPPORT_EMAIL", "support@example.com")
 
@@ -91,8 +91,8 @@ if env("POSTGRES_HOST"):
             "ENGINE": "django.db.backends.postgresql",
             "HOST": env("POSTGRES_HOST"),
             "PORT": env("POSTGRES_PORT", "5432"),
-            "NAME": env("POSTGRES_DB", "unrealiq"),
-            "USER": env("POSTGRES_USER", "unrealiq"),
+            "NAME": env("POSTGRES_DB", "ats"),
+            "USER": env("POSTGRES_USER", "ats"),
             "PASSWORD": env("POSTGRES_PASSWORD"),
             "CONN_MAX_AGE": 60,
             "CONN_HEALTH_CHECKS": True,

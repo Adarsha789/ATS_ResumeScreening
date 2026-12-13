@@ -1,4 +1,4 @@
-# UnrealIQ Hire: one image for the web app and the background worker.
+# ATS Hire: one image for the web app and the background worker.
 FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

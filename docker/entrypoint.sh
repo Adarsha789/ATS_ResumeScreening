@@ -8,7 +8,7 @@ import psycopg
 for i in range(60):
     try:
         psycopg.connect(host=os.environ["POSTGRES_HOST"], port=os.environ.get("POSTGRES_PORT", "5432"),
-                        dbname=os.environ.get("POSTGRES_DB", "unrealiq"), user=os.environ.get("POSTGRES_USER", "unrealiq"),
+                        dbname=os.environ.get("POSTGRES_DB", "ats"), user=os.environ.get("POSTGRES_USER", "ats"),
                         password=os.environ.get("POSTGRES_PASSWORD", ""), connect_timeout=3).close()
         sys.exit(0)
     except Exception as exc:

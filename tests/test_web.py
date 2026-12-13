@@ -5,6 +5,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -48,7 +49,7 @@ class FlowTests(TestCase):
                      "web:how_scoring_works", "web:about", "web:privacy", "web:terms", "web:for_job_seekers"]:
             r = self.client.get(reverse(name))
             self.assertEqual(r.status_code, 200, name)
-            self.assertContains(r, "UnrealIQ Solutions")
+            self.assertContains(r, settings.COMPANY_NAME)
 
     def test_job_page_has_google_jobs_markup(self):
         r = self.client.get(self.job.get_absolute_url())

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import admin
 from django.contrib.sitemaps.views import index as sitemap_index
 from django.contrib.sitemaps.views import sitemap
@@ -6,8 +7,8 @@ from django.views.decorators.cache import cache_page
 
 from apps.web.sitemaps import SITEMAPS
 
-admin.site.site_header = "UnrealIQ Hire administration"
-admin.site.site_title = "UnrealIQ Hire admin"
+admin.site.site_header = f"{settings.BRAND_NAME} administration"
+admin.site.site_title = f"{settings.BRAND_NAME} admin"
 
 urlpatterns = [
     path("admin/", admin.site.urls),

@@ -1,10 +1,10 @@
-# UnrealIQ Hire: production-ready stack.
+# Local Docker stack.
 #   cp .env.example .env   (then edit secrets)
 #   docker compose up -d --build
 #   docker compose run --rm web manage createsuperuser
 
 x-app: &app
-  image: unrealiq-hire:latest
+  image: ats-hire:latest
   restart: unless-stopped
   env_file: .env
   environment:
@@ -39,13 +39,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-unrealiq}
-      POSTGRES_USER: ${POSTGRES_USER:-unrealiq}
+      POSTGRES_DB: ${POSTGRES_DB:-ats}
+      POSTGRES_USER: ${POSTGRES_USER:-ats}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-unrealiq} -d ${POSTGRES_DB:-unrealiq}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ats} -d ${POSTGRES_DB:-ats}"]
       interval: 10s
       timeout: 5s
       retries: 10
