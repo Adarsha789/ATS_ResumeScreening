@@ -30,6 +30,11 @@ if not SECRET_KEY:
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
+# Client IP for rate limiting (apps/web/ratelimit.py). Behind Cloudflare set TRUST_CLOUDFLARE=1; otherwise
+# TRUSTED_PROXY_COUNT is the number of reverse proxies in front of Django that append to X-Forwarded-For.
+TRUST_CLOUDFLARE = env_bool("TRUST_CLOUDFLARE", False)
+TRUSTED_PROXY_COUNT = int(env("TRUSTED_PROXY_COUNT", "1"))
+
 # Branding and canonical URL (used in SEO tags, sitemaps, emails)
 BRAND_NAME = env("BRAND_NAME", "ATS Hire")
 COMPANY_NAME = env("COMPANY_NAME", BRAND_NAME)
