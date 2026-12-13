@@ -25,8 +25,8 @@
 <header class="site-header">
   <div class="container">
     <a class="logo" href="{% url 'web:home' %}" aria-label="{{ BRAND_NAME }} home">
-      <span class="logo-mark" aria-hidden="true">IQ</span>
-      <span>{{ BRAND_NAME }}<small>by {{ COMPANY_NAME }}</small></span>
+      <span class="logo-mark" aria-hidden="true">{{ BRAND_MARK }}</span>
+      <span>{{ BRAND_NAME }}{% if SHOW_COMPANY %}<small>by {{ COMPANY_NAME }}</small>{% endif %}</span>
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Menu">☰</button>
     <nav class="nav" aria-label="Main">
@@ -62,8 +62,8 @@
   <div class="container">
     <div class="footer-grid">
       <div>
-        <a class="logo" href="{% url 'web:home' %}"><span class="logo-mark" aria-hidden="true">IQ</span><span>{{ BRAND_NAME }}</span></a>
-        <p class="muted mt-1">Explainable AI hiring for South Asia. Developed by {{ COMPANY_NAME }}.</p>
+        <a class="logo" href="{% url 'web:home' %}"><span class="logo-mark" aria-hidden="true">{{ BRAND_MARK }}</span><span>{{ BRAND_NAME }}</span></a>
+        <p class="muted mt-1">Explainable AI hiring for South Asia.{% if SHOW_COMPANY %} Developed by {{ COMPANY_NAME }}.{% endif %}</p>
       </div>
       <div>
         <h4>Job seekers</h4>
@@ -93,7 +93,7 @@
     </div>
     <div class="footer-bottom">
       <span>© {% now "Y" %} {{ COMPANY_NAME }}. All rights reserved.</span>
-      <span>{{ BRAND_NAME }} is developed by {{ COMPANY_NAME }}.</span>
+      {% if SHOW_COMPANY %}<span>{{ BRAND_NAME }} is developed by {{ COMPANY_NAME }}.</span>{% endif %}
     </div>
   </div>
 </footer>

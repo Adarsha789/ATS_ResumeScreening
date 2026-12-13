@@ -1,6 +1,7 @@
-# UnrealIQ Hire
+# Quick Hire
 
-**Explainable AI applicant tracking system for South Asia, developed by UnrealIQ Solutions.**
+**Explainable AI applicant tracking system for South Asia.** The product and company names come from
+`BRAND_NAME` and `COMPANY_NAME`.
 
 Two-sided hiring platform:
 
@@ -44,6 +45,8 @@ docker compose run --rm web manage createsuperuser
    - `DJANGO_SECURE=1`, strong `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD`
    - SMTP settings (any transactional email provider) so password reset works
 4. `docker compose up -d --build`, then `docker compose run --rm web manage createsuperuser`.
+   The admin lives at `ADMIN_URL` and requires a TOTP code: run `docker compose run --rm web manage totp_enroll
+   <email>` and scan the QR code with an authenticator app.
 5. Submit `https://hire.yourdomain.com/sitemap.xml` in Google Search Console.
 
 Caddy gets and renews the TLS certificate automatically.
@@ -51,7 +54,7 @@ Caddy gets and renews the TLS certificate automatically.
 ### Backups
 
 ```bash
-docker compose exec db pg_dump -U unrealiq unrealiq | gzip > backup-$(date +%F).sql.gz
+docker compose exec db pg_dump -U ats ats | gzip > backup-$(date +%F).sql.gz
 docker run --rm -v resumescreening_media:/m -v "$PWD":/b alpine tar czf /b/media-$(date +%F).tgz -C /m .
 ```
 
@@ -67,6 +70,17 @@ python manage.py migrate && python manage.py runserver
 ```
 
 Without `POSTGRES_HOST` it uses SQLite; without `REDIS_URL` background tasks run inline.
+
+## Dependencies
+
+`requirements.in` and `requirements-dev.in` list direct dependencies; `requirements.txt` and `requirements-dev.txt`
+are pinned with pip-tools. After editing an `.in` file:
+
+```bash
+pip-compile --strip-extras --no-emit-index-url requirements.in
+pip-compile --strip-extras --no-emit-index-url requirements-dev.in
+pip install -r requirements-dev.txt
+```
 
 ## Tests
 

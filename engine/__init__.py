@@ -1,4 +1,4 @@
-"""UnrealIQ Hire matching engine.
+"""Resume matching engine.
 
 Hybrid and explainable: skill ontology + BM25 + local semantic embeddings + experience
 timeline + education. Runs on CPU with no paid AI API. No Django imports.

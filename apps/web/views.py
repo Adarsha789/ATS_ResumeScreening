@@ -1,5 +1,8 @@
+import logging
+
 from django.conf import settings
 from django.contrib import messages
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, connection, transaction
@@ -20,6 +23,8 @@ from engine import ExtractionError, analyze_job, extract_text, parse_resume, res
 
 from . import seo
 from .ratelimit import client_ip, hit_limit
+
+log = logging.getLogger(__name__)
 
 CHECKER_FAQ = [
     ("What is an ATS resume checker?",
@@ -215,11 +220,32 @@ def robots_txt(request):
     return HttpResponse("\n".join(lines), content_type="text/plain")
 
 
-@require_GET
-def healthz(request):
+def _check_db() -> str:
     try:
         with connection.cursor() as cur:
             cur.execute("SELECT 1")
     except Exception:
-        return JsonResponse({"ok": False}, status=503)
-    return JsonResponse({"ok": True})
+        log.exception("healthz: database check failed")
+        return "error"
+    return "ok"
+
+
+def _check_redis() -> str:
+    """Round-trip through the cache (the same Redis is the Celery broker). Skipped when Redis is not used."""
+    if not settings.REDIS_URL:
+        return "skipped"
+    try:
+        cache.set("healthz", "1", timeout=10)
+        if cache.get("healthz") != "1":
+            return "error"
+    except Exception:
+        log.exception("healthz: redis check failed")
+        return "error"
+    return "ok"
+
+
+@require_GET
+def healthz(request):
+    checks = {"db": _check_db(), "redis": _check_redis()}
+    ok = all(v in ("ok", "skipped") for v in checks.values())
+    return JsonResponse({"ok": ok, **checks}, status=200 if ok else 503)
