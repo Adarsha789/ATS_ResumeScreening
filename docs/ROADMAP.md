@@ -9,7 +9,7 @@ Each phase is one branch and one PR.
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Code hardening | Done (`phase-1-hardening`) |
-| 2 | Docker: production image and compose stack | Done (`phase-2-docker`, on top of Phase 1) |
+| 2 | Docker: production image and compose stack | Done (`phase-2-docker`; redone for Next.js in `phase-2-nextjs-docker`) |
 | 3a | Next.js move: TypeScript matching engine with parity tests | Done (`phase-3a-engine-ts`) |
 | 3b | Next.js move: the app (pages, auth, recruiter/candidate flows, admin, S3, Sentry) | Done (`phase-3b-nextjs`) |
 | 3c | Next.js move: Docker/CI/docs switch-over, delete Django and Python | Done (`phase-3c-switch-over`) |
@@ -60,21 +60,28 @@ Plain String: `SITE_URL` (`https://your.domain`; https turns on secure cookies a
 
 ## Phase 2: Docker
 
-- [x] Multi-stage `Dockerfile`: base image pinned by digest, non-root user (uid 1000), `HEALTHCHECK` on `/healthz`,
-      embedding model baked in (loads with networking disabled). Image is about 513 MB.
-- [x] `/healthz` is answered before host validation and HTTPS redirect, so container checks on `127.0.0.1` work when
-      `ALLOWED_HOSTS` lists only the public domain. Still queries the database. Tested.
-- [x] `docker-compose.yml` stays the local stack; its worker gets a Celery ping healthcheck.
-- [x] `docker-compose.prod.yml` for 2 GB: web/worker run `${ECR_IMAGE}:${IMAGE_TAG}` (no build), memory limits, worker
-      and server counts from `GUNICORN_WORKERS` / `GUNICORN_THREADS` / `CELERY_CONCURRENCY` (defaults 2 / 4 / 1),
-      healthchecks and `restart: unless-stopped` on every service, log rotation, only Caddy publishes 80/443.
+First built for Django; after the move to Next.js (Phase 3) the image and stacks were rebuilt and re-checked.
+
+- [x] Multi-stage `Dockerfile` on Node 22 (base image pinned by digest): Next.js standalone server plus the worker
+      and CLI bundled into `dist/`, non-root `node` user, `HEALTHCHECK` on `/healthz`, embedding model baked in
+      (CI checks it loads with networking off). Image is about 527 MB. Everything in it is free and open source.
+- [x] `/healthz` is answered by the app itself (no host check), queries Postgres and pings Redis.
+- [x] `docker-compose.yml` is the local stack (builds the image, Caddy on :8080) with the same pinned Postgres,
+      Redis and Caddy versions as production. The worker waits for a healthy web (which runs the migrations) and
+      has a heartbeat healthcheck.
+- [x] `docker-compose.prod.yml` for 2 GB: web/worker run `${ECR_IMAGE}:${IMAGE_TAG}` (no build), memory limits,
+      `WORKER_CONCURRENCY` (default 1), healthchecks and `restart: unless-stopped` on every service, log rotation,
+      only Caddy publishes 80/443. Validated with `docker compose config`.
 - [x] `docker/Caddyfile.prod`: trusts Cloudflare IP ranges, reads `CF-Connecting-IP`, and overwrites both
       `CF-Connecting-IP` and `X-Forwarded-For` with the verified client IP. The prod compose file sets
-      `TRUST_CLOUDFLARE=1` to match. Tested: forged headers from non-Cloudflare sources are discarded.
-- [x] `Makefile`: `dev`, `test`, `lint` (ruff + `check --deploy`), `up`, `down`, `logs` (`PROD=1` for the prod file).
+      `TRUST_CLOUDFLARE=1` to match. Both Caddyfiles pass `caddy validate`.
+- [x] `Makefile`: `install`, `dev`, `test`, `e2e`, `lint`, `up`, `down`, `logs` (`PROD=1` for the prod file).
+- [x] Local Docker moved over: the Django containers, volumes and images are removed (the old database was dumped
+      to `.data/backups/` first; it held one account and no jobs) and `.env` uses the new setting names.
 
-Memory budget (limits; measured at idle in brackets): caddy 128 MB [41], redis 128 MB [5], postgres 384 MB [38],
-web 768 MB [165], worker 640 MB [123]. Loading the model adds about 180 MB per Gunicorn worker or Celery child.
+Memory budget (limits; measured locally in brackets, idle → after scoring six resumes and a resume check, which
+loads the model): caddy 128 MB [11], redis 128 MB [6], postgres 384 MB [57 → 66], web 768 MB [69 → 331],
+worker 640 MB [278]. The worker loads the model at start; the web loads it on first use.
 
 ### Manual steps on the server (Phase 2)
 
