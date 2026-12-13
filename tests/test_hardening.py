@@ -6,6 +6,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
@@ -15,15 +16,18 @@ import sentry_sdk
 from django.conf import settings
 from django.contrib import admin
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
 from django.db import OperationalError
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import clear_url_caches, reverse
 from django_otp.oath import TOTP
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
-from moto import mock_aws
+try:  # dev-only dependency; absent from the production image
+    from moto import mock_aws
+except ImportError:
+    mock_aws = None
 
 from apps.accounts.models import User
 from apps.ats.services import store_resume
@@ -85,6 +89,7 @@ FAKE_AWS_ENV = {"AWS_ACCESS_KEY_ID": "testing", "AWS_SECRET_ACCESS_KEY": "testin
                 "AWS_DEFAULT_REGION": "ap-south-1"}
 
 
+@unittest.skipIf(mock_aws is None, "moto not installed (pip install -r requirements-dev.txt)")
 @override_settings(STORAGES=S3_STORAGES)
 class S3MediaTests(TestCase):
     """Private S3 storage, faked with moto: uploads land under media/, downloads are signed redirects."""
