@@ -13,6 +13,7 @@ Each phase is one branch and one PR.
 | 3a | Next.js move: TypeScript matching engine with parity tests | Done (`phase-3a-engine-ts`) |
 | 3b | Next.js move: the app (pages, auth, recruiter/candidate flows, admin, S3, Sentry) | Done (`phase-3b-nextjs`) |
 | 3c | Next.js move: Docker/CI/docs switch-over, delete Django and Python | Done (`phase-3c-switch-over`) |
+| 4 | CI hardening: least privilege, caches, coverage, security scans, Dependabot | Done (`phase-4-ci-hardening`) |
 
 ## Phase 1: Code hardening
 
@@ -164,4 +165,48 @@ image over. Every page, form and rule of the Django app is ported.
 4. Nothing was deployed from Django, so there is no data to move. On a machine that ran the old local stack,
    the Postgres volume still holds the old Django tables next to the new ones; `docker compose down -v` starts
    clean.
+
+## Phase 4: CI hardening
+
+- [x] Workflow-wide `permissions: contents: read`; only `docker` and `codeql` get `security-events: write`.
+      Concurrency cancels outdated runs on the same branch. Runs on pull requests and on pushes to `main`
+      (no more double runs per PR).
+- [x] Every action pinned to a commit SHA (version in a comment); the gitleaks image pinned by digest.
+      Dependabot keeps the pins current.
+- [x] Caches: npm, `.next/cache` for the e2e build, Docker layers through buildx `type=gha` (a re-run of the
+      `docker` job drops from about 225 s to 70 s).
+- [x] Coverage with `@vitest/coverage-v8` (`npm run test:coverage`): table in the `test` job summary, HTML and JSON
+      report as the `coverage` artifact. No threshold yet (about 75% of lines today).
+- [x] Security jobs: `audit` (`npm audit --omit=dev --audit-level=high`), `gitleaks` (the whole history; the one
+      known false positive, the public RFC 6238 test secret, is allowed by fingerprint in `.gitleaksignore`),
+      Trivy in `docker` (all findings to the Security tab as SARIF; fails on fixable HIGH/CRITICAL), `codeql`
+      (javascript-typescript, no findings).
+- [x] Image fixes found by Trivy: the runtime stage applies Debian security updates and removes npm, corepack and
+      yarn (never used at runtime). Image is about 553 MB.
+- [x] `.npmrc` skips onnxruntime-node's GPU download during install (a nuget.org timeout broke CI once; the app is
+      CPU only).
+- [x] `.github/dependabot.yml`: weekly npm (minor and patch grouped), docker, docker-compose and github-actions.
+
+### Branch ruleset for `main` (Settings → Rules → Rulesets → New branch ruleset)
+
+- Name: `main`. Enforcement status: **Active**. Bypass list: empty.
+- Target branches: **Include default branch**.
+- Rules to turn on:
+  - **Restrict deletions**.
+  - **Block force pushes**.
+  - **Require a pull request before merging**: required approvals 0 (solo developer; raise to 1 when someone
+    else can review), dismiss stale approvals on new commits, require conversation resolution.
+  - **Require status checks to pass**, with **Require branches to be up to date before merging**. Add these
+    checks by name, each from the source **GitHub Actions**: `test`, `e2e`, `docker`, `audit`, `gitleaks`,
+    `codeql`.
+  - Optional: **Require linear history** (then merge with squash or rebase), **Require code scanning results**
+    (tools CodeQL and Trivy; alerts: errors / security alerts: high or higher).
+- The check names only appear in the picker after they have run once on a branch, which they now have.
+
+### Manual steps (Phase 4)
+
+1. Create the ruleset above.
+2. Settings → Code security: turn on Dependabot alerts, Dependabot security updates, secret scanning and push
+   protection (free for public repositories). Code scanning is already fed by the `codeql` and `docker` jobs.
+3. Dependabot PRs run the same checks; merge them when green.
 

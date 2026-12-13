@@ -13,7 +13,8 @@ Node 22 is required. Local dev needs no services: without `DATABASE_URL` the app
 ```bash
 npm ci
 npm run dev                 # http://localhost:3000
-npm test                    # Vitest: engine + server tests on in-memory PGlite (what CI runs)
+npm test                    # Vitest: engine + server tests on in-memory PGlite
+npm run test:coverage       # the same with v8 coverage into coverage/ (what CI runs)
 npm run typecheck           # next typegen && tsc --noEmit
 npm run lint                # ESLint, zero warnings allowed
 npx vitest run tests/server/flows.test.ts -t "blind screening"   # one file / one test
@@ -32,6 +33,8 @@ make up | down | logs          # local; add PROD=1 for docker-compose.prod.yml
 docker compose run --rm web create-admin <email>
 docker compose run --rm web totp-enroll <email>
 ```
+
+CI (`.github/workflows/ci.yml`) runs the jobs `test`, `e2e`, `docker` (build, offline model check, Trivy), `audit`, `gitleaks` and `codeql`. They are required checks on `main` by name, so don't rename them; actions are pinned to commit SHAs. `.npmrc` skips onnxruntime-node's GPU download.
 
 Production work is phased; progress, SSM settings and the manual AWS steps live in `docs/ROADMAP.md`. AWS resources are created by hand: change only repo code and config.
 
