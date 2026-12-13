@@ -11,7 +11,7 @@ Each phase is one branch and one PR.
 | 1 | Code hardening | Done (`phase-1-hardening`) |
 | 2 | Docker: production image and compose stack | Done (`phase-2-docker`, on top of Phase 1) |
 | 3a | Next.js move: TypeScript matching engine with parity tests | Done (`phase-3a-engine-ts`) |
-| 3b | Next.js move: the app (pages, auth, recruiter/candidate flows, admin, S3, Sentry) | Not started |
+| 3b | Next.js move: the app (pages, auth, recruiter/candidate flows, admin, S3, Sentry) | Done (`phase-3b-nextjs`) |
 | 3c | Next.js move: Docker/CI/docs switch-over, delete Django and Python | Not started |
 
 ## Phase 1: Code hardening
@@ -96,3 +96,32 @@ Three PRs, merged in order, so `main` works after each one.
       skill, which was random in Python; a test checks the TypeScript choice is always valid.
 - [x] CI job: type-check, ESLint, Vitest (including the semantic test with a cached model).
 - Local Node 22 is needed (`node --version`); the Django app is unchanged in this PR.
+
+### 3b: Next.js app
+
+The Next.js 16 app lives beside Django in this PR; nothing is deployed from it until 3c switches the Docker
+image over. Every page, form and rule of the Django app is ported.
+
+- [x] Stack: Next.js 16 App Router (server components, server actions that also work without JavaScript),
+      Drizzle ORM on PostgreSQL (`drizzle/` migrations), BullMQ on Redis for scoring (inline without
+      `REDIS_URL`), S3 through the AWS SDK, optional Sentry, nodemailer for SMTP.
+      Changes from the plan: Drizzle instead of Prisma (no binary engine, smaller image) and our own
+      sessions instead of Auth.js (email + password only, so a sessions table and an httpOnly cookie are
+      simpler and easier to audit). Passwords use scrypt.
+- [x] Local development needs no services: `DATABASE_URL` defaults to `pglite://.data/pglite`, an embedded
+      Postgres. The old SQLite data is not carried over.
+- [x] Public site, SEO (canonical links, JSON-LD, robots.txt, sitemaps, city pages), resume checker, apply
+      flow, job seeker area, recruiter dashboard, pipeline, bulk upload, weights, CSV export, notes, stages,
+      blind screening, tenancy checks, permission-checked resume downloads (signed S3 redirect or local file).
+- [x] Security: CSP with a per-request nonce, HSTS on https, same-origin checks on route handlers, rate limits
+      (Redis or in-memory) keyed on the proxy-verified client IP, flash messages in a short-lived cookie.
+- [x] Admin at `/${ADMIN_URL}/` only (the internal path 404s), staff + password + authenticator code with replay
+      protection. `npm run admin:create -- <email>` and `npm run totp:enroll -- <email>` replace
+      `createsuperuser` and `totp_enroll`.
+- [x] `/healthz` checks Postgres and Redis.
+- [x] Tests: the Django web and hardening tests are ported to Vitest against an in-memory Postgres
+      (`tests/server/`), plus end-to-end tests that build the app, run it on Postgres and drive it over HTTP
+      like a browser without JavaScript (`npm run test:e2e`, a CI job with a Postgres service).
+- Found while testing: in Next 16.5 a form whose server action is bound to an argument and used with
+  `useActionState` never answers when submitted without JavaScript, so ids travel in hidden fields.
+
