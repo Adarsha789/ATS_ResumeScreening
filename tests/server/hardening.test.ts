@@ -116,6 +116,7 @@ describe("resume storage and downloads", () => {
 
 describe("route handlers", () => {
   it("stage change over fetch, cross-site posts refused, blind download needs reveal", async () => {
+    restore = withEnv({ SITE_URL: "http://localhost:3000" });
     const { org, recruiter } = await recruiterSetup();
     const [job] = await db().insert(schema.jobs).values({ organizationId: org.id, title: "Dev", slug: "dev-x",
       description: fixture("jd_backend.txt"), status: "open" }).returning();

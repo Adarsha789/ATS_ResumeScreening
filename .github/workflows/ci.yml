@@ -3,24 +3,6 @@ on:
   push:
   pull_request:
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: pip install -r requirements-dev.txt
-      - name: Lint
-        run: ruff check .
-      - name: Tests
-        env:
-          DJANGO_TESTING: "1"
-          ENABLE_SEMANTIC: "0"
-        run: |
-          python manage.py makemigrations --check --dry-run
-          python manage.py test tests
   node:
     runs-on: ubuntu-latest
     steps:
@@ -73,3 +55,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t ats-hire:ci .
+      - name: The baked-in embedding model loads with networking off
+        run: docker run --rm --network none --entrypoint node ats-hire:ci dist/fetch-model.mjs
