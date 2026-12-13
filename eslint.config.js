@@ -3,7 +3,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["node_modules/", ".models/", ".venv/", "staticfiles/", "static/", "coverage/", ".next/", ".data/", "next-env.d.ts"] },
+  { ignores: ["node_modules/", ".models/", ".venv/", "staticfiles/", "static/", "coverage/", ".next/", ".data/", "dist/", "next-env.d.ts"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
