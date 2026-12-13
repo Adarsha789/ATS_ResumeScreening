@@ -221,4 +221,4 @@ class FlowTests(TestCase):
         self.assertContains(home, "Senior Backend Developer")
 
     def test_healthz(self):
-        self.assertEqual(self.client.get("/healthz").json(), {"ok": True})
+        self.assertEqual(self.client.get("/healthz").json(), {"ok": True, "db": "ok", "redis": "skipped"})

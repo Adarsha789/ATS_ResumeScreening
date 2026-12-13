@@ -13,6 +13,7 @@ from django.conf import settings
 from django.contrib import admin
 from django.core import mail
 from django.core.management import CommandError, call_command
+from django.db import OperationalError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import clear_url_caches, reverse
@@ -248,3 +249,27 @@ class TotpEnrollCommandTests(TestCase):
             self.run_command("admin@example.com")
         self.run_command("admin@example.com", "--replace")
         self.assertEqual(TOTPDevice.objects.filter(user__email="admin@example.com").count(), 1)
+
+
+class HealthzTests(TestCase):
+    def test_db_ok_redis_skipped_without_redis(self):
+        r = self.client.get("/healthz")
+        self.assertEqual((r.status_code, r.json()), (200, {"ok": True, "db": "ok", "redis": "skipped"}))
+
+    @override_settings(REDIS_URL="redis://redis:6379/0")
+    def test_redis_round_trip(self):
+        r = self.client.get("/healthz")  # the cache backend stands in for Redis here
+        self.assertEqual((r.status_code, r.json()["redis"]), (200, "ok"))
+
+    @override_settings(REDIS_URL="redis://redis:6379/0")
+    def test_redis_down_is_503(self):
+        with mock.patch("apps.web.views.cache.set", side_effect=ConnectionError("refused")), \
+                self.assertLogs("apps.web.views", "ERROR"):
+            r = self.client.get("/healthz")
+        self.assertEqual((r.status_code, r.json()), (503, {"ok": False, "db": "ok", "redis": "error"}))
+
+    def test_db_down_is_503(self):
+        with mock.patch("apps.web.views.connection.cursor", side_effect=OperationalError("down")), \
+                self.assertLogs("apps.web.views", "ERROR"):
+            r = self.client.get("/healthz")
+        self.assertEqual((r.status_code, r.json()["db"], r.json()["ok"]), (503, "error", False))
