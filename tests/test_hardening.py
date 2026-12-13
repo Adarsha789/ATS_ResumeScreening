@@ -1,12 +1,25 @@
 """Production hardening: branding, client IP, storage, Sentry, admin 2FA, health check, deploy checks."""
+import os
+import tempfile
+from pathlib import Path
+from unittest import mock
+from urllib.parse import parse_qs, urlparse
+
+import boto3
 from django.conf import settings
 from django.contrib import admin
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
+from moto import mock_aws
+
 from apps.accounts.models import User
+from apps.ats.services import store_resume
 from apps.web.ratelimit import client_ip
+
+FIX = Path(__file__).parent / "fixtures"
 
 
 class BrandingTests(TestCase):
@@ -50,3 +63,70 @@ class ClientIpTests(TestCase):
 
     def test_cloudflare_header_ignored_when_not_trusted(self):
         self.assertEqual(self.ip(HTTP_CF_CONNECTING_IP="6.6.6.6"), "10.0.0.2")
+
+
+S3_OPTIONS = {"bucket_name": "ats-test-media", "region_name": "ap-south-1", "location": "media", "default_acl": None,
+              "file_overwrite": False, "querystring_auth": True, "querystring_expire": 300,
+              "signature_version": "s3v4", "addressing_style": "virtual"}
+S3_STORAGES = {**settings.STORAGES, "default": {"BACKEND": "storages.backends.s3.S3Storage", "OPTIONS": S3_OPTIONS}}
+FAKE_AWS_ENV = {"AWS_ACCESS_KEY_ID": "testing", "AWS_SECRET_ACCESS_KEY": "testing", "AWS_SESSION_TOKEN": "testing",
+                "AWS_DEFAULT_REGION": "ap-south-1"}
+
+
+@override_settings(STORAGES=S3_STORAGES)
+class S3MediaTests(TestCase):
+    """Private S3 storage, faked with moto: uploads land under media/, downloads are signed redirects."""
+
+    def setUp(self):
+        env = mock.patch.dict(os.environ, FAKE_AWS_ENV)
+        env.start()
+        self.addCleanup(env.stop)
+        aws = mock_aws()
+        aws.start()
+        self.addCleanup(aws.stop)
+        self.s3 = boto3.client("s3", region_name="ap-south-1")
+        self.s3.create_bucket(Bucket="ats-test-media",
+                              CreateBucketConfiguration={"LocationConstraint": "ap-south-1"})
+        self.candidate = User.objects.create_user("seeker@example.com", "S3cure-pass!", account_type=User.CANDIDATE)
+        upload = SimpleUploadedFile("My CV.txt", (FIX / "resume_strong.txt").read_bytes(), content_type="text/plain")
+        self.resume = store_resume(upload, owner=self.candidate)
+
+    def test_upload_is_private_object_under_prefix(self):
+        key = self.resume.file.name
+        self.assertTrue(key.startswith("resumes/"))
+        obj = self.s3.head_object(Bucket="ats-test-media", Key=f"media/{key}")
+        self.assertEqual(obj["ContentLength"], self.resume.size)
+        grants = self.s3.get_object_acl(Bucket="ats-test-media", Key=f"media/{key}")["Grants"]
+        self.assertFalse([g for g in grants if "URI" in g["Grantee"]])  # no AllUsers / AuthenticatedUsers grant
+        self.assertTrue(self.resume.text)  # extracted from the uploaded bytes
+
+    def test_download_redirects_to_signed_url(self):
+        self.client.force_login(self.candidate)
+        r = self.client.get(reverse("ats:resume_download", args=[self.resume.pk]))
+        self.assertEqual(r.status_code, 302)
+        url = urlparse(r["Location"])
+        query = parse_qs(url.query)
+        self.assertEqual(url.hostname, "ats-test-media.s3.ap-south-1.amazonaws.com")
+        self.assertEqual(url.path, f"/media/{self.resume.file.name}")
+        self.assertIn("X-Amz-Signature", query)
+        self.assertEqual(query["X-Amz-Expires"], ["300"])
+        self.assertEqual(query["response-content-disposition"], ['attachment; filename="My CV.txt"'])
+        self.assertEqual(r["Cache-Control"], "private, no-store")
+
+    def test_permission_checked_before_redirect(self):
+        other = User.objects.create_user("other@example.com", "S3cure-pass!", account_type=User.CANDIDATE)
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(reverse("ats:resume_download", args=[self.resume.pk])).status_code, 404)
+
+
+class LocalMediaTests(TestCase):
+    def test_local_disk_streams_file(self):
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media):
+            candidate = User.objects.create_user("seeker@example.com", "S3cure-pass!", account_type=User.CANDIDATE)
+            resume = store_resume(SimpleUploadedFile("cv.txt", (FIX / "resume_strong.txt").read_bytes()),
+                                  owner=candidate)
+            self.client.force_login(candidate)
+            r = self.client.get(reverse("ats:resume_download", args=[resume.pk]))
+            self.assertEqual(r.status_code, 200)
+            self.assertIn('attachment; filename="cv.txt"', r["Content-Disposition"])
+            self.assertEqual(b"".join(r.streaming_content), (FIX / "resume_strong.txt").read_bytes())

@@ -4,3 +4,5 @@
 pip-tools
 pre-commit
 ruff
+# S3 tests (fake AWS)
+moto[s3]

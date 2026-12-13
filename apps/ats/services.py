@@ -8,7 +8,9 @@ from collections import OrderedDict
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.http import FileResponse, HttpResponse, HttpResponseRedirect
 from django.utils import timezone
+from django.utils.http import content_disposition_header
 
 from engine import (CorpusStats, ExtractionError, extract_text, job_requirement_vectors, parse_resume,
                     score_resume)
@@ -54,6 +56,22 @@ def _extract_into(resume: Resume, data: bytes) -> None:
         resume.parse_error = ""
     except ExtractionError as exc:
         resume.parse_error = str(exc)[:255]
+
+
+def download_response(resume: Resume) -> HttpResponse:
+    """Serve a resume after the caller has checked permissions.
+
+    Private S3: redirect to a short-lived signed URL that downloads under the original name.
+    Local disk: stream the file through Django.
+    """
+    storage = resume.file.storage
+    if getattr(storage, "querystring_auth", False):
+        disposition = content_disposition_header(True, resume.original_name)
+        response = HttpResponseRedirect(storage.url(resume.file.name,
+                                                    parameters={"ResponseContentDisposition": disposition}))
+        response["Cache-Control"] = "private, no-store"
+        return response
+    return FileResponse(resume.file.open("rb"), as_attachment=True, filename=resume.original_name)
 
 
 def ensure_text(resume: Resume) -> None:

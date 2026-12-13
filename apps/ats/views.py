@@ -6,7 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -16,7 +16,7 @@ from engine import DEFAULT_WEIGHTS, job_suggestions, redact
 
 from .forms import BulkUploadForm, JobForm, NoteForm, ResumeUploadForm, WeightsForm
 from .models import Application, Job, Resume, StageEvent
-from .services import preview_match, store_resume
+from .services import download_response, preview_match, store_resume
 from .tasks import enqueue, rescore_job
 
 
@@ -281,7 +281,7 @@ def resume_download(request, pk):
         raise Http404
     if user.is_recruiter and user.organization.blind_screening and request.GET.get("reveal") != "1":
         raise PermissionDenied("Blind screening is on. Reveal the candidate first.")
-    return FileResponse(resume.file.open("rb"), as_attachment=True, filename=resume.original_name)
+    return download_response(resume)
 
 
 # ---------------------------------------------------------------------------

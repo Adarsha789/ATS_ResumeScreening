@@ -138,6 +138,25 @@ STORAGES = {
 MEDIA_ROOT = Path(env("MEDIA_ROOT", str(BASE_DIR / "media")))
 MEDIA_URL = "/media-private/"
 
+# Optional S3 media. Credentials come from the instance role (no keys in settings). The bucket stays private:
+# no ACLs, and downloads redirect to a short-lived signed URL after the permission check.
+AWS_STORAGE_BUCKET_NAME = env("AWS_STORAGE_BUCKET_NAME")
+if AWS_STORAGE_BUCKET_NAME:
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": AWS_STORAGE_BUCKET_NAME,
+            "region_name": env("AWS_S3_REGION_NAME", "ap-south-1"),
+            "location": env("AWS_S3_MEDIA_PREFIX", "media"),
+            "default_acl": None,
+            "file_overwrite": False,
+            "querystring_auth": True,
+            "querystring_expire": int(env("AWS_S3_URL_EXPIRE", "300")),
+            "signature_version": "s3v4",
+            "addressing_style": "virtual",
+        },
+    }
+
 MAX_UPLOAD_MB = int(env("MAX_UPLOAD_MB", "5"))
 MAX_BULK_FILES = int(env("MAX_BULK_FILES", "100"))
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
