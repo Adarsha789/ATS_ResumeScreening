@@ -1,4 +1,4 @@
-# UnrealIQ Hire: production stack for a single 2 GB server (EC2 t3.small).
+# Quick Hire: production stack for a single 2 GB server (EC2 t3.small).
 # The app image is built by CI and pulled from ECR; nothing is built on the server.
 #   ECR_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/ats-hire IMAGE_TAG=<git sha> \
 #     docker compose -f docker-compose.prod.yml up -d
@@ -19,6 +19,8 @@ x-app: &app
     POSTGRES_HOST: db
     REDIS_URL: redis://redis:6379/0
     MEDIA_ROOT: /data/media
+    # docker/Caddyfile.prod overwrites CF-Connecting-IP with the verified client IP, so Django can trust it.
+    TRUST_CLOUDFLARE: "1"
     # Each process loads its own copy of the embedding model, so keep these small on 2 GB.
     GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
     GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
@@ -62,13 +64,13 @@ services:
     restart: unless-stopped
     command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40", "-c", "work_mem=4MB"]
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-unrealiq}
-      POSTGRES_USER: ${POSTGRES_USER:-unrealiq}
+      POSTGRES_DB: ${POSTGRES_DB:-ats}
+      POSTGRES_USER: ${POSTGRES_USER:-ats}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-unrealiq} -d ${POSTGRES_DB:-unrealiq}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ats} -d ${POSTGRES_DB:-ats}"]
       interval: 10s
       timeout: 5s
       retries: 10

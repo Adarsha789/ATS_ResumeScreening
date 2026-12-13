@@ -1,4 +1,4 @@
-# UnrealIQ Hire developer shortcuts.
+# Quick Hire developer shortcuts.
 #   make dev | test | lint          local virtualenv (.venv)
 #   make up | down | logs           local Docker stack (docker-compose.yml)
 #   make up PROD=1                  production stack (docker-compose.prod.yml; needs ECR_IMAGE, IMAGE_TAG, .env)
@@ -23,7 +23,7 @@ test:
 
 lint:
 	$(PY) -m ruff check .
-	$(DEPLOY_CHECK_ENV) $(PY) manage.py check --deploy
+	$(DEPLOY_CHECK_ENV) $(PY) manage.py check --deploy --fail-level WARNING
 
 up:
 	$(COMPOSE) up -d $(if $(PROD),,--build)

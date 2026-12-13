@@ -27,8 +27,10 @@
 	}
 
 	reverse_proxy web:8000 {
-		# Django's rate limiter reads the left-most X-Forwarded-For. Send exactly one, already verified, IP
-		# so a client cannot spoof it by sending its own X-Forwarded-For header.
+		# Pass Django exactly one, already verified, client IP in both headers. {client_ip} is CF-Connecting-IP
+		# only when the request came from a Cloudflare address; otherwise it is the TCP peer. Overwriting
+		# CF-Connecting-IP stops clients that reach the server directly from forging it (TRUST_CLOUDFLARE=1).
 		header_up X-Forwarded-For {client_ip}
+		header_up CF-Connecting-IP {client_ip}
 	}
 }

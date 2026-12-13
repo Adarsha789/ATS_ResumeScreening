@@ -36,7 +36,7 @@ Each phase is one branch and one PR.
 Secrets as SecureString: `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `EMAIL_HOST_PASSWORD`, `SENTRY_DSN`, `ADMIN_URL`.
 
 Plain String: `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`, `DOMAIN`, `DJANGO_SECURE=1`,
-`TRUST_CLOUDFLARE=1`, `AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME=ap-south-1`, `BRAND_NAME`, `COMPANY_NAME`,
+`AWS_STORAGE_BUCKET_NAME`, `AWS_S3_REGION_NAME=ap-south-1`, `BRAND_NAME`, `COMPANY_NAME`,
 `SUPPORT_EMAIL`, `DEFAULT_FROM_EMAIL`, `EMAIL_HOST`, `EMAIL_HOST_USER`, `SENTRY_ENVIRONMENT`.
 
 ### Manual steps (Phase 1)
@@ -61,8 +61,9 @@ Plain String: `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`,
 - [x] `docker-compose.prod.yml` for 2 GB: web/worker run `${ECR_IMAGE}:${IMAGE_TAG}` (no build), memory limits, worker
       and server counts from `GUNICORN_WORKERS` / `GUNICORN_THREADS` / `CELERY_CONCURRENCY` (defaults 2 / 4 / 1),
       healthchecks and `restart: unless-stopped` on every service, log rotation, only Caddy publishes 80/443.
-- [x] `docker/Caddyfile.prod`: trusts Cloudflare IP ranges, reads `CF-Connecting-IP`, sends Django one verified
-      `X-Forwarded-For` (spoofed headers from non-Cloudflare sources are ignored).
+- [x] `docker/Caddyfile.prod`: trusts Cloudflare IP ranges, reads `CF-Connecting-IP`, and overwrites both
+      `CF-Connecting-IP` and `X-Forwarded-For` with the verified client IP. The prod compose file sets
+      `TRUST_CLOUDFLARE=1` to match. Tested: forged headers from non-Cloudflare sources are discarded.
 - [x] `Makefile`: `dev`, `test`, `lint` (ruff + `check --deploy`), `up`, `down`, `logs` (`PROD=1` for the prod file).
 
 Memory budget (limits; measured at idle in brackets): caddy 64 MB [21], redis 128 MB [5], postgres 384 MB [42],
