@@ -1,10 +1,4 @@
-.venv/
 .models/
-__pycache__/
-*.pyc
-media/
-staticfiles/
-db.sqlite3
 .env
 node_modules/
 coverage/
@@ -12,3 +6,10 @@ coverage/
 next-env.d.ts
 .data/
 *.tsbuildinfo
+dist/
+# Left over from the Django version; safe to delete locally
+.venv/
+__pycache__/
+db.sqlite3
+media/
+staticfiles/

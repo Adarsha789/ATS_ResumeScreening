@@ -1,4 +1,4 @@
-/** Engine behaviour tests (ported from tests/test_engine.py): no database needed. */
+/** Engine behaviour tests: no database needed. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";

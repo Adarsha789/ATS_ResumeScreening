@@ -1,9 +1,6 @@
-# Install once with: pre-commit install   (run on everything: pre-commit run --all-files)
+# Install once with: npx pre-commit install, or pipx install pre-commit && pre-commit install
+# (run on everything: pre-commit run --all-files)
 repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7  # keep in step with ruff in requirements-dev.txt
-    hooks:
-      - id: ruff-check
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
     hooks:
