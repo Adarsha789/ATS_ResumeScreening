@@ -8,97 +8,71 @@ Two-sided hiring platform:
 - **Employers / recruiters**: post jobs, bulk-upload resumes, get a ranked shortlist with the evidence behind every score, run a hiring pipeline with notes and an audit trail, use blind screening, and export to CSV. Each job gets a careers page indexed by Google for Jobs.
 - **Job seekers**: free ATS resume checker (no sign-up, nothing stored), match score before applying, one-click apply and application tracking.
 
-## Matching engine (`engine/`)
+## Matching engine (`src/engine/`)
 
 Hybrid, explainable, CPU-only. **No paid AI API.**
 
 | Signal | How |
 |---|---|
 | Must-have / nice-to-have skills | ~300-skill taxonomy with aliases (k8s → Kubernetes) and implication links (PostgreSQL → SQL, partial credit). Evidence strength depends on section: used in experience > only listed. |
-| Job requirements | Each JD requirement line is matched to the closest resume chunk with local embeddings (`BAAI/bge-small-en-v1.5` via fastembed/ONNX). Falls back to token overlap if the model is unavailable. |
+| Job requirements | Each JD requirement line is matched to the closest resume chunk with local embeddings (`bge-small-en-v1.5`, ONNX through transformers.js). Falls back to token overlap if the model is unavailable. |
 | Experience | Date-range timeline with overlap merging; Bikram Sambat years converted; **relevant** years (roles using the job's skills) count fully, other years count at 25%. |
 | Keywords | BM25 with platform-wide document frequencies, so scores are stable across batches. |
 | Education | Level detection incl. South Asian degrees (BBS, BIM, CSIT, +2/NEB, SEE/SLC…). |
 
-Each part's weight is adjustable per job. Name, gender, age, religion, caste, marital status, photo and institution are never scored. The engine has no Django imports and can be tested on its own.
+Each part's weight is adjustable per job. Name, gender, age, religion, caste, marital status, photo and institution are never scored. The engine imports no framework code and is tested on its own.
 
 ## Stack
 
-Django 6 · PostgreSQL 16 · Redis · Celery · Caddy (automatic HTTPS) · WhiteNoise · Docker Compose.
+Next.js 16 (App Router, server actions) · TypeScript · PostgreSQL 16 (Drizzle ORM) · Redis + BullMQ · Caddy (automatic HTTPS) · Docker Compose.
 
-## Run locally (Docker)
+## Develop
+
+Needs Node 22. No database or Redis needed: without `DATABASE_URL` the app uses an embedded Postgres (PGlite) in
+`.data/`, and without `REDIS_URL` scoring runs inline.
 
 ```bash
-cp .env.example .env          # set DJANGO_SECRET_KEY and POSTGRES_PASSWORD
-docker compose up -d --build
-docker compose run --rm web manage createsuperuser
-# open http://localhost  (admin at /admin/)
+npm ci
+npm run dev                  # http://localhost:3000
+npm test                     # engine + server tests (in-memory Postgres)
+npm run typecheck && npm run lint
+DATABASE_URL=postgres://user:pass@localhost:5432/scratch npm run test:e2e   # builds and drives the real server
+TEST_SEMANTIC=1 npm test     # also the embedding-model parity test (downloads ~130 MB into .models/)
 ```
+
+Staff accounts for the admin (`/ADMIN_URL/`, default `/admin/`): `npm run admin:create -- you@example.com`, then
+`npm run totp:enroll -- you@example.com` and scan the QR code. Change the schema in `src/db/schema.ts`, then
+`npm run db:generate` to write a migration into `drizzle/`.
+
+## Run with Docker
+
+```bash
+cp .env.example .env          # set POSTGRES_PASSWORD (letters and digits)
+docker compose up -d --build  # http://localhost:8080
+docker compose run --rm web create-admin you@example.com
+docker compose run --rm web totp-enroll you@example.com
+```
+
+One image serves both roles: `web` runs the migrations and the Next.js server; `worker` scores applications from the
+queue. The embedding model is baked into the image.
 
 ## Production on AWS (2 GB server)
 
 `docker-compose.prod.yml` runs a prebuilt image from ECR behind Cloudflare (`docker/Caddyfile.prod`), with memory
-limits sized for a t3.small. See [docs/ROADMAP.md](docs/ROADMAP.md) for progress and the manual AWS steps.
+limits sized for a t3.small. See [docs/ROADMAP.md](docs/ROADMAP.md) for progress, the settings and the manual AWS steps.
 
 ```bash
 ECR_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/ats-hire IMAGE_TAG=<tag> make up PROD=1
 ```
 
-`make dev | test | lint | up | down | logs` cover day-to-day work (`make lint` needs `pip install -r requirements-dev.txt`).
-
-## Deploy to a VPS (Ubuntu, 4 GB RAM recommended)
-
-1. Point your domain's DNS A record to the server.
-2. Install Docker and clone the repo.
-3. `cp .env.example .env` and set:
-   - `DOMAIN=hire.yourdomain.com`, `SITE_URL=https://hire.yourdomain.com`
-   - `DJANGO_ALLOWED_HOSTS=hire.yourdomain.com`, `DJANGO_CSRF_TRUSTED_ORIGINS=https://hire.yourdomain.com`
-   - `DJANGO_SECURE=1`, strong `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD`
-   - SMTP settings (any transactional email provider) so password reset works
-4. `docker compose up -d --build`, then `docker compose run --rm web manage createsuperuser`.
-   The admin lives at `ADMIN_URL` and requires a TOTP code: run `docker compose run --rm web manage totp_enroll
-   <email>` and scan the QR code with an authenticator app.
-5. Submit `https://hire.yourdomain.com/sitemap.xml` in Google Search Console.
-
-Caddy gets and renews the TLS certificate automatically.
-
 ### Backups
 
 ```bash
-docker compose exec db pg_dump -U ats ats | gzip > backup-$(date +%F).sql.gz
-docker run --rm -v resumescreening_media:/m -v "$PWD":/b alpine tar czf /b/media-$(date +%F).tgz -C /m .
+docker compose -f docker-compose.prod.yml exec db pg_dump -U ats ats | gzip > backup-$(date +%F).sql.gz
+docker run --rm -v ats_media:/m -v "$PWD":/b alpine tar czf /b/media-$(date +%F).tgz -C /m .   # only without S3
 ```
 
 Schedule both daily (cron) and copy them off the server.
-
-## Development without Docker
-
-```bash
-python -m venv .venv && .venv/Scripts/activate      # Windows; use bin/activate elsewhere
-pip install -r requirements.txt
-set DJANGO_DEBUG=1                                   # export on Linux/macOS
-python manage.py migrate && python manage.py runserver
-```
-
-Without `POSTGRES_HOST` it uses SQLite; without `REDIS_URL` background tasks run inline.
-
-## Dependencies
-
-`requirements.in` and `requirements-dev.in` list direct dependencies; `requirements.txt` and `requirements-dev.txt`
-are pinned with pip-tools. After editing an `.in` file:
-
-```bash
-pip-compile --strip-extras --no-emit-index-url requirements.in
-pip-compile --strip-extras --no-emit-index-url requirements-dev.in
-pip install -r requirements-dev.txt
-```
-
-## Tests
-
-```bash
-DJANGO_TESTING=1 ENABLE_SEMANTIC=0 python manage.py test tests
-TEST_SEMANTIC=1 python -m unittest tests.test_engine.SemanticTests   # embedding model test
-```
 
 ## SEO built in
 
@@ -106,7 +80,7 @@ Server-rendered pages, canonical URLs, Open Graph/Twitter cards, `robots.txt`, s
 
 ## Before launch: checklist
 
-- [ ] Legal review of `templates/web/privacy.html` and `terms.html` (drafts)
+- [ ] Legal review of the privacy and terms pages (`src/app/privacy/`, `src/app/terms/`; drafts)
 - [ ] Real `SUPPORT_EMAIL` and SMTP credentials
 - [ ] Google Search Console + sitemap submission
 - [ ] Daily backups scheduled

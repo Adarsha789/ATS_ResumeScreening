@@ -4,75 +4,68 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-IQ Hire by Unreal IQ Solutions (product and company names come from `BRAND_NAME` / `COMPANY_NAME` / `BRAND_MARK` env vars; never hard-code them): a Django 6 two-sided ATS (recruiters rank and manage applicants, job seekers check resumes and apply), aimed at South Asia. Scoring is done by a local, explainable matching engine with no paid AI API.
+IQ Hire by Unreal IQ Solutions (product and company names come from `BRAND_NAME` / `COMPANY_NAME` / `BRAND_MARK` env vars; never hard-code them): a Next.js 16 two-sided ATS (recruiters rank and manage applicants, job seekers check resumes and apply), aimed at South Asia. Scoring is done by a local, explainable matching engine with no paid AI API.
 
 ## Commands
 
-Local dev (no Docker). Without `POSTGRES_HOST` it uses SQLite. Without `REDIS_URL`, Celery runs tasks inline (`CELERY_TASK_ALWAYS_EAGER`) and the cache is locmem:
+Node 22 is required. Local dev needs no services: without `DATABASE_URL` the app uses PGlite (embedded Postgres) in `.data/pglite` and migrates it on start; without `REDIS_URL` scoring runs inline instead of through the BullMQ worker.
 
 ```bash
-source .venv/bin/activate
-pip install -r requirements-dev.txt && pre-commit install
-make dev        # migrate + runserver with DJANGO_DEBUG=1
+npm ci
+npm run dev                 # http://localhost:3000
+npm test                    # Vitest: engine + server tests on in-memory PGlite (what CI runs)
+npm run typecheck           # next typegen && tsc --noEmit
+npm run lint                # ESLint, zero warnings allowed
+npx vitest run tests/server/flows.test.ts -t "blind screening"   # one file / one test
+TEST_SEMANTIC=1 npm test    # also the embedding-model parity test (downloads the model into MODEL_CACHE_DIR, default .models/)
+DATABASE_URL=postgres://... npm run test:e2e   # next build, migrate, start, then drive it over HTTP (tests/e2e)
+npm run db:generate         # after editing src/db/schema.ts: writes a migration into drizzle/
+npm run admin:create -- <email>   # staff user; then npm run totp:enroll -- <email> (admin needs a TOTP code)
 ```
 
-Dependencies are pinned with pip-tools: edit `requirements.in` / `requirements-dev.in`, then `pip-compile --strip-extras --no-emit-index-url <file>.in`. Never edit the `.txt` files by hand.
+`npm run build` runs `next build` (standalone output) and `scripts/bundle.mjs`, which bundles the worker and CLI scripts into `dist/*.mjs` for the image.
 
-Leaving `DJANGO_SECRET_KEY` unset only works when `DJANGO_DEBUG=1` or `DJANGO_TESTING=1`; otherwise settings raise on import.
-
-Tests and lint (`make test` and `make lint` run what CI runs; CI also fails on missing migrations and ruff errors):
-
-```bash
-make test
-make lint       # ruff (correctness rules only, ruff.toml) + check --deploy --fail-level WARNING with prod-like env
-DJANGO_TESTING=1 ENABLE_SEMANTIC=0 python manage.py makemigrations --check --dry-run
-DJANGO_TESTING=1 ENABLE_SEMANTIC=0 python manage.py test tests
-# single class / test
-DJANGO_TESTING=1 ENABLE_SEMANTIC=0 python manage.py test tests.test_web.FlowTests.test_bulk_upload_scores_and_ranks
-DJANGO_TESTING=1 ENABLE_SEMANTIC=0 python -m unittest tests.test_engine.ScoringTests   # engine tests need no Django
-# S3 tests use moto (dev-only) and skip inside the production image
-# embedding-model test (downloads ~130 MB model into MODEL_CACHE_DIR, default .models/)
-TEST_SEMANTIC=1 python -m unittest tests.test_engine.SemanticTests
-```
-
-Docker (web, worker, Postgres, Redis, Caddy). `docker/entrypoint.sh` dispatches on `web` / `worker` / `manage <args>`, and `web` runs migrations on start. `docker-compose.yml` is the local stack (builds the image, Caddy on :8080); `docker-compose.prod.yml` is production on a 2 GB EC2 host (pulls `${ECR_IMAGE}:${IMAGE_TAG}`, never builds, memory limits, only Caddy publishes ports, `docker/Caddyfile.prod` behind Cloudflare):
+Docker (web, worker, Postgres, Redis, Caddy). `docker/entrypoint.sh` dispatches on `web` (runs migrations, then the Next.js server) / `worker` / `migrate` / `create-admin` / `totp-enroll`. `docker-compose.yml` is the local stack (builds the image, Caddy on :8080); `docker-compose.prod.yml` is production on a 2 GB EC2 host (pulls `${ECR_IMAGE}:${IMAGE_TAG}`, never builds, memory limits, only Caddy publishes ports, `docker/Caddyfile.prod` behind Cloudflare). Compose builds `DATABASE_URL` from `POSTGRES_*`, so the password must be URL-safe.
 
 ```bash
 make up | down | logs          # local; add PROD=1 for docker-compose.prod.yml
-docker compose run --rm web manage createsuperuser
-docker compose run --rm web manage totp_enroll <email>   # admin requires a TOTP code
+docker compose run --rm web create-admin <email>
+docker compose run --rm web totp-enroll <email>
 ```
 
 Production work is phased; progress, SSM settings and the manual AWS steps live in `docs/ROADMAP.md`. AWS resources are created by hand: change only repo code and config.
 
+## Next.js 16 notes
+
+This is not the Next.js in most training data; read `node_modules/next/dist/docs/` before using an API you are unsure of. In particular: middleware is `src/proxy.ts` (`export function proxy`, always Node); `params`, `searchParams`, `cookies()` and `headers()` are async; `forbidden()` needs `experimental.authInterrupts`. A server action that is bound to an argument (`.bind`) and used with `useActionState` hangs when the form is submitted without JavaScript, so pass ids in hidden inputs instead (the e2e tests submit forms without JavaScript and catch this).
+
 ## Architecture
 
-**`engine/` is a standalone package with no Django imports.** Keep it that way: it is unit-tested on its own (`tests/test_engine.py` uses plain `unittest`). Its public API is `engine/__init__.py`. Pipeline:
+**`src/engine/` is a standalone package with no framework, database or app imports** (ESLint enforces it). It is a faithful port of the former Python engine: `tests/parity/golden.json` holds the Python outputs and `tests/engine/parity.test.ts` checks every step against them; `py.ts` reproduces Python's string and regex semantics, so use it rather than JS built-ins when porting logic. Public API is `src/engine/index.ts`. Pipeline:
 
-- `text.py`: PDF/DOCX/TXT extraction (`ExtractionError`), normalisation, `fold`, tokenisation with light stemming.
-- `sections.py`: splits a resume or JD into sections by heading aliases and classifies JD lines (must / nice / responsibility).
-- `documents.py`: `parse_resume` → `ResumeDoc`, `analyze_job` → `JobDoc`, contact extraction, `redact` (for blind screening).
-- `skills.py` + `skills_data.py`: skills taxonomy in a line format (`Canonical | category | aliases | implies`). Implied skills get partial credit (`IMPLIED_CREDIT`), and evidence strength depends on the section the skill was found in.
-- `experience.py`: date-range timeline with overlap merging, Bikram Sambat → AD conversion, required-years and education-level parsing (includes South Asian degrees).
-- `lexical.py`: BM25 over `CorpusStats`, which are platform-wide document frequencies so scores don't drift between batches.
-- `semantic.py`: fastembed `bge-small-en-v1.5` embeddings that match each JD requirement line to a resume chunk. Loaded lazily once per process. If `ENABLE_SEMANTIC=0` or the model is unavailable, it falls back to token overlap, and the result's `requirements_method` records which path ran.
-- `quality.py`: `resume_checks` gives a 0–100 ATS-readability score with pass/warn/fail checks. Only the public resume checker (`apps/web/views.py`) uses it; it plays no part in job-match scoring.
-- `scorer.py`: `score_resume` returns a dict combining components with `DEFAULT_WEIGHTS`. A component the job doesn't use is dropped and the remaining weights are renormalised. Per-job weights override the defaults. For experience, years in roles that use the job's skills count in full and other years count at 25%; that rule is in `scorer.py`, not `experience.py`. Bump `ENGINE_VERSION` when scoring semantics change. Protected attributes (name, gender, age, religion, caste, marital status, photo, institution) must never feed into the score.
+- `text.ts` / `extract.ts`: PDF (unpdf), DOCX (mammoth) and TXT extraction (`ExtractionError`), normalisation, `fold`, tokenisation with light stemming.
+- `sections.ts`: splits a resume or JD into sections by heading aliases and classifies JD lines (must / nice / responsibility).
+- `documents.ts`: `parseResume` → `ResumeDoc`, `analyzeJob` → `JobDoc`, contact extraction, `redact` (for blind screening).
+- `skills.ts` + `skillsData.ts`: skills taxonomy in a line format (`Canonical | category | aliases | implies`). Implied skills get partial credit, and evidence strength depends on the section the skill was found in.
+- `experience.ts`: date-range timeline with overlap merging, Bikram Sambat → AD conversion, required-years and education-level parsing (includes South Asian degrees).
+- `lexical.ts`: BM25 over `CorpusStats`, platform-wide document frequencies so scores don't drift between batches.
+- `semantic.ts`: `bge-small-en-v1.5` ONNX embeddings via transformers.js (CLS pooling) that match each JD requirement line to a resume chunk. Loaded lazily once per process. If `ENABLE_SEMANTIC=0` or the model is unavailable, it falls back to token overlap, and the result's `requirements_method` records which path ran.
+- `quality.ts`: `resumeChecks` gives a 0–100 ATS-readability score. Only the public resume checker uses it; it plays no part in job-match scoring.
+- `scorer.ts`: `scoreResume` (async) combines components with `DEFAULT_WEIGHTS`. A component the job doesn't use is dropped and the remaining weights are renormalised; per-job weights override the defaults. Years in roles that use the job's skills count in full and other years at 25% (that rule is here, not in `experience.ts`). Bump `ENGINE_VERSION` when scoring semantics change. Protected attributes (name, gender, age, religion, caste, marital status, photo, institution) must never feed into the score.
 
-**`apps/ats/services.py` is the only glue between the DB and the engine:** upload validation, resume storage and extraction, the `CorpusState` singleton row (updated under `select_for_update`), an in-process LRU cache of job analysis and requirement vectors keyed on `(job.pk, job.updated_at)`, and `score_application`. `apps/ats/tasks.py` wraps scoring in Celery tasks (`process_application`, `rescore_job`; editing a job's requirements triggers a rescore).
+**`src/server/` holds the business logic, free of Next.js APIs so it can be tested directly** (only `request.ts` uses `next/headers`). `services.ts` is the only glue between the DB and the engine: upload validation, resume storage and extraction, the `corpus_state` row (updated under `select ... for update`), an LRU cache of job analysis and requirement vectors keyed on `(job.id, job.updatedAt)`, and `scoreApplication`. `queue.ts` sends scoring to BullMQ (`src/worker.ts` consumes it) or runs it inline without Redis; editing a job's requirements or weights triggers a rescore. `ats.ts` is the recruiter and candidate logic, `web.ts` the public site, `accounts.ts` users and sessions, `admin.ts` the staff admin.
 
-**Django apps:**
-- `apps/accounts`: custom email-login `User` (`AUTH_USER_MODEL = accounts.User`, no username) with `account_type` candidate|recruiter, plus `Organization` (the tenant, with a `blind_screening` flag). Recruiters belong to one org with `org_role` owner|member.
-- `apps/ats`: `Job` (belongs to an org, has per-job `weights`), `Resume` (owned by a candidate or by an org for bulk uploads), `Application` (status, score, JSON `result`, pipeline stage), `Note`, `StageEvent` (audit trail), `CorpusState`. Covers recruiter views (dashboard, pipeline, bulk upload, weights, CSV export) and candidate views.
-- `apps/web`: public marketing, SEO and careers pages, the resume checker, the apply flow, sitemaps, JSON-LD (`seo.py`), and a cache-based fixed-window rate limiter (`ratelimit.py`).
+**Data** (`src/db/schema.ts`, Drizzle, migrations in `drizzle/`): `organizations` (the tenant, with `blind_screening`), `users` (email login, `account_type` candidate|recruiter, recruiters belong to one org with `org_role` owner|member), `sessions` (sha256 of the `sid` cookie; `otp_verified` for the admin), `jobs` (per-job `weights`), `resumes` (owned by a candidate or by an org for bulk uploads), `applications` (status, score, JSON `result`, stage; one per resume hash per job), `notes`, `stage_events` (audit trail), `corpus_state`. `src/db/index.ts` picks node-postgres or PGlite from `DATABASE_URL`.
 
-**Production behaviour (tests in `tests/test_hardening.py`):**
+**App** (`src/app/`): pages are server components; forms post to server actions (`actions.ts` next to the pages) that call `src/server`. Route handlers cover bulk upload, CSV export, stage changes, downloads, JSON helpers, `/healthz`, robots and sitemaps. `src/proxy.ts` adds trailing slashes, the CSP nonce, flash messages (a short-lived `flash` cookie handed over in the `x-flash` header) and serves the admin: `/${ADMIN_URL}/` is rewritten to the internal `src/app/x-admin/`, which 404s when requested directly. Styles are one stylesheet, `src/app/globals.css`.
+
+**Production behaviour (tests in `tests/server/hardening.test.ts`):**
 - Client IP for rate limiting comes only from proxy-set headers (`TRUST_CLOUDFLARE`, `TRUSTED_PROXY_COUNT`); Caddy overwrites `CF-Connecting-IP` and `X-Forwarded-For` with the verified IP.
-- Media goes to private S3 when `AWS_STORAGE_BUCKET_NAME` is set (instance role, no ACLs); `services.download_response` redirects to a short-lived signed URL after the view's permission checks, or streams from disk.
-- `/healthz` checks DB and Redis. `HealthCheckMiddleware` answers it first so container checks on `127.0.0.1` pass host validation.
-- Admin lives at `ADMIN_URL` behind django-otp (`OTPAdminSite`). Sentry is optional (`SENTRY_DSN`) and must not collect personal data (`config/sentry.py`).
-- `check --deploy` must stay clean with production settings.
+- Media goes to private S3 when `AWS_STORAGE_BUCKET_NAME` is set (instance role, no ACLs); downloads redirect to a short-lived signed URL after the permission checks, or stream from disk.
+- `/healthz` checks DB and Redis.
+- Admin sign-in needs a staff account, password and a TOTP code (no reuse). Sentry is optional (`SENTRY_DSN`) and must not collect personal data (`src/server/sentry.ts`).
+- Security headers and CSP come from `next.config.ts` and `src/proxy.ts`; secure cookies and HSTS follow from an https `SITE_URL`.
 
-**Multi-tenancy and privacy rules (tests check these):** recruiter views get objects through `_org_job` / `_org_application`, which filter by `request.user.organization`, and access is gated by `recruiter_required` / `candidate_required`. Uploaded resumes are never served from `MEDIA_ROOT` directly, only through the permission-checked `resume_download` view. With blind screening on, identity is hidden unless `?reveal=1` is passed.
+**Multi-tenancy and privacy rules (tests check these):** recruiter logic gets objects through `orgJob` / `orgApplication`, which filter by the user's organization and throw `NotFound`; pages call `requireRecruiter()` / `requireCandidate()`. Uploaded resumes are only served through the permission-checked `/files/resume/<id>/` route. With blind screening on, identity is hidden (including the engine's extracted profile) unless `?reveal=1` is passed.
 
-Server-rendered Django templates live in `templates/`, with a single `static/css/app.css` and `static/js/app.js`. All deploy-specific config comes from env vars in `config/settings.py` (see `.env.example`).
+All deploy-specific config comes from env vars read in `src/lib/config.ts` (see `.env.example`).

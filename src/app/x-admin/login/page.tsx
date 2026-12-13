@@ -9,7 +9,7 @@ export default function Page() {
   return (
     <div className="form-card card">
       <h1>{config.brandName} administration</h1>
-      <p className="muted small">Staff only. You need the code from the authenticator app enrolled with <code>npm run totp:enroll</code>.</p>
+      <p className="muted small">Staff only. You need the code from the authenticator app enrolled with the <code>totp-enroll</code> command.</p>
       <AdminLoginForm />
     </div>
   );

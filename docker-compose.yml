@@ -1,14 +1,16 @@
 # Local Docker stack.
 #   cp .env.example .env   (then edit secrets)
 #   docker compose up -d --build
-#   docker compose run --rm web manage createsuperuser
+#   docker compose run --rm web create-admin you@example.com
+#   docker compose run --rm web totp-enroll you@example.com
 
 x-app: &app
   image: ats-hire:latest
   restart: unless-stopped
   env_file: .env
   environment:
-    POSTGRES_HOST: db
+    # Use a URL-safe POSTGRES_PASSWORD (letters and digits): it is placed inside this URL.
+    DATABASE_URL: postgres://${POSTGRES_USER:-ats}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-ats}
     REDIS_URL: redis://redis:6379/0
     MEDIA_ROOT: /data/media
   volumes:
@@ -24,22 +26,20 @@ services:
     <<: *app
     build: .  # only web builds; worker reuses the same image
     command: ["web"]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status == 200 else 1)"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 40s
+    # Healthcheck (/healthz) comes from the image.
 
   worker:
     <<: *app
     command: ["worker"]
-    healthcheck:  # the image's healthcheck is for web
-      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME --timeout 10 >/dev/null"]
+    depends_on:
+      web:
+        condition: service_healthy  # web runs the migrations
+    healthcheck:  # the image's healthcheck is for web; the worker refreshes a heartbeat file every 30 s
+      test: ["CMD", "node", "-e", "const t = +require('fs').readFileSync('/tmp/worker-heartbeat', 'utf8'); process.exit(Date.now() - t < 120000 ? 0 : 1)"]
       interval: 60s
-      timeout: 20s
+      timeout: 10s
       retries: 3
-      start_period: 60s
+      start_period: 90s
 
   db:
     image: postgres:16-alpine

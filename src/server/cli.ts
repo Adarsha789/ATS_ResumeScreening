@@ -18,10 +18,10 @@ export async function createStaff(email: string, password: string, fullName = ""
   if (existing) {
     await db().update(schema.users).set({ isStaff: true, passwordHash: await hashPassword(password) })
       .where(eq(schema.users.id, existing.id));
-    return `${existing.email} is now staff. Enroll an authenticator next: npm run totp:enroll -- ${existing.email}`;
+    return `${existing.email} is now staff. Next, enroll an authenticator app with totp-enroll.`;
   }
   const user = await createUser({ email, password, fullName, isStaff: true });
-  return `Staff user ${user.email} created. Enroll an authenticator next: npm run totp:enroll -- ${user.email}`;
+  return `Staff user ${user.email} created. Next, enroll an authenticator app with totp-enroll.`;
 }
 
 /** Create a TOTP device for a staff user; returns the otpauth:// link (a login secret: never paste it anywhere). */
