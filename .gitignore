@@ -8,3 +8,7 @@ db.sqlite3
 .env
 node_modules/
 coverage/
+.next/
+next-env.d.ts
+.data/
+*.tsbuildinfo
