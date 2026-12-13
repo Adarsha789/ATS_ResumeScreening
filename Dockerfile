@@ -26,7 +26,14 @@ ENV NODE_ENV=production \
     MODEL_CACHE_DIR=/opt/models \
     HF_HUB_OFFLINE=1 \
     MEDIA_ROOT=/data/media
-RUN mkdir -p /data/media && chown node:node /data/media
+# Debian security fixes released after the base image was built, and no package managers at runtime: the npm,
+# corepack and yarn bundled with the base image are never used by the app and only add vulnerable code.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+ && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && mkdir -p /data/media && chown node:node /data/media
 WORKDIR /app
 # Next.js standalone server (only the packages it traced), its static files, migrations and the worker bundle.
 COPY --from=build --chown=node:node /app/.next/standalone ./
