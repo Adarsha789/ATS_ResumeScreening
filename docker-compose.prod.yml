@@ -123,7 +123,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 64M
+          memory: 128M  # ~40 MB idle; TLS and HTTP/3 need headroom, and an OOM-killed Caddy takes the site down
 
 volumes:
   pgdata:

@@ -66,8 +66,8 @@ Plain String: `DJANGO_ALLOWED_HOSTS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `SITE_URL`,
       `TRUST_CLOUDFLARE=1` to match. Tested: forged headers from non-Cloudflare sources are discarded.
 - [x] `Makefile`: `dev`, `test`, `lint` (ruff + `check --deploy`), `up`, `down`, `logs` (`PROD=1` for the prod file).
 
-Memory budget (limits; measured at idle in brackets): caddy 64 MB [21], redis 128 MB [5], postgres 384 MB [42],
-web 768 MB [161], worker 640 MB [122]. Loading the model adds about 180 MB per Gunicorn worker or Celery child.
+Memory budget (limits; measured at idle in brackets): caddy 128 MB [41], redis 128 MB [5], postgres 384 MB [38],
+web 768 MB [165], worker 640 MB [123]. Loading the model adds about 180 MB per Gunicorn worker or Celery child.
 
 ### Manual steps on the server (Phase 2)
 
