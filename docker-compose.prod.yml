@@ -62,7 +62,7 @@ services:
           memory: 640M
 
   db:
-    image: postgres:16.16-alpine
+    image: postgres:19.0-alpine
     restart: unless-stopped
     command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40", "-c", "work_mem=4MB"]
     environment:
