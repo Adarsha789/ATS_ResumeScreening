@@ -28,6 +28,9 @@ import { form, fixture, recruiterSetup, upload, useTestDb } from "./helpers";
 
 useTestDb();
 
+/** The public RFC 6238 test secret ("12345678901234567890" in base32), not a credential. */
+const RFC6238_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"; // gitleaks:allow
+
 const withEnv = (vars: Record<string, string | undefined>) => {
   const before = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
   for (const [k, v] of Object.entries(vars)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
@@ -191,7 +194,7 @@ describe("Sentry", () => {
 describe("admin two-factor sign-in", () => {
   it("TOTP matches the RFC 6238 test vector", () => {
     // RFC 6238 SHA-1 secret "12345678901234567890" at T=59s -> 94287082 (last 6 digits).
-    expect(totpCode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", Math.floor(59 / 30))).toBe("287082");
+    expect(totpCode(RFC6238_SECRET, Math.floor(59 / 30))).toBe("287082");
   });
 
   it("needs password and a fresh code; codes cannot be replayed", async () => {
@@ -211,8 +214,8 @@ describe("admin two-factor sign-in", () => {
 
   it("non-staff cannot sign in to the admin even with a device", async () => {
     const user = await createUser({ email: "seeker@example.com", password: "S3cure-pass!" });
-    await db().insert(schema.totpDevices).values({ userId: user.id, name: "x", secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ" });
-    expect(await adminSignIn("seeker@example.com", "S3cure-pass!", totpCode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"))).toBeNull();
+    await db().insert(schema.totpDevices).values({ userId: user.id, name: "x", secret: RFC6238_SECRET });
+    expect(await adminSignIn("seeker@example.com", "S3cure-pass!", totpCode(RFC6238_SECRET))).toBeNull();
   });
 
   it("enroll refuses non-staff, unknown users and duplicates without --replace", async () => {

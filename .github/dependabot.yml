@@ -1,0 +1,37 @@
+# Weekly dependency updates. Minor and patch npm updates arrive as one grouped PR; majors come one PR each.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Kathmandu
+    open-pull-requests-limit: 10
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker # the base image in Dockerfile (pinned by digest)
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Kathmandu
+
+  - package-ecosystem: docker-compose # Postgres, Redis and Caddy in the compose files
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Kathmandu
+
+  - package-ecosystem: github-actions # SHA pins in .github/workflows
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Kathmandu
+    groups:
+      github-actions:
+        patterns: ["*"]

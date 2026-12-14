@@ -6,13 +6,14 @@ ARG NODE_IMAGE=node:22.24.0-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d14
 FROM ${NODE_IMAGE} AS build
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
-COPY package.json package-lock.json ./
+# .npmrc skips onnxruntime-node's GPU download (CPU only; no extra network dependency at install).
+COPY package.json package-lock.json .npmrc ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 # Bake the embedding model into the image (and prove it runs) so production never downloads it.
 RUN MODEL_CACHE_DIR=/opt/models node dist/fetch-model.mjs
-# onnxruntime-node ships every platform and GPU providers; keep the CPU build for linux/x64 only.
+# onnxruntime-node ships every platform; keep the CPU build for linux/x64 only.
 RUN cd node_modules/onnxruntime-node/bin/napi-v6 \
  && find . -mindepth 2 -maxdepth 2 -type d ! -path ./linux/x64 -exec rm -rf {} + \
  && rm -f linux/x64/libonnxruntime_providers_cuda.so linux/x64/libonnxruntime_providers_tensorrt.so
@@ -26,7 +27,14 @@ ENV NODE_ENV=production \
     MODEL_CACHE_DIR=/opt/models \
     HF_HUB_OFFLINE=1 \
     MEDIA_ROOT=/data/media
-RUN mkdir -p /data/media && chown node:node /data/media
+# Debian security fixes released after the base image was built, and no package managers at runtime: the npm,
+# corepack and yarn bundled with the base image are never used by the app and only add vulnerable code.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+ && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && mkdir -p /data/media && chown node:node /data/media
 WORKDIR /app
 # Next.js standalone server (only the packages it traced), its static files, migrations and the worker bundle.
 COPY --from=build --chown=node:node /app/.next/standalone ./
