@@ -29,7 +29,11 @@ ENV NODE_ENV=production \
     MEDIA_ROOT=/data/media
 # Debian security fixes released after the base image was built, and no package managers at runtime: the npm,
 # corepack and yarn bundled with the base image are never used by the app and only add vulnerable code.
-RUN apt-get update \
+# APT_REFRESH changes this layer's cache key: CI passes the ISO week, so a cached layer is at most a week old
+# and new security fixes are picked up even when nothing else changed.
+ARG APT_REFRESH=none
+RUN echo "apt refresh: ${APT_REFRESH}" \
+ && apt-get update \
  && apt-get upgrade -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \

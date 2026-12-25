@@ -186,6 +186,14 @@ image over. Every page, form and rule of the Django app is ported.
 - [x] `.npmrc` skips onnxruntime-node's GPU download during install (a nuget.org timeout broke CI once; the app is
       CPU only).
 - [x] `.github/dependabot.yml`: weekly npm (minor and patch grouped), docker, docker-compose and github-actions.
+- [x] Follow-up: the buildx layer cache kept the `apt-get upgrade` layer from the first build, so a Debian security
+      fix published later (shadow-utils `login`/`passwd`, CVE-2026-150246) never got in and the Trivy gate failed.
+      The runtime stage now takes an `APT_REFRESH` build arg; CI passes the ISO week, so the layer is rebuilt at
+      least weekly. Images built outside CI should pass `--build-arg APT_REFRESH=$(date -u +%G-W%V)` (or
+      `--no-cache`) for the same effect.
+- [x] Dependabot ignores TypeScript majors (typescript-eslint supports `typescript <6.1.0`; TypeScript 7 fails
+      `npm ci` with ERESOLVE) and Postgres majors (need a dump and restore, below). Remove the TypeScript rule once
+      typescript-eslint supports 7.
 
 ### Branch ruleset for `main` (Settings → Rules → Rulesets → New branch ruleset)
 
@@ -209,4 +217,21 @@ image over. Every page, form and rule of the Django app is ported.
 2. Settings → Code security: turn on Dependabot alerts, Dependabot security updates, secret scanning and push
    protection (free for public repositories). Code scanning is already fed by the `codeql` and `docker` jobs.
 3. Dependabot PRs run the same checks; merge them when green.
+
+### Postgres major upgrade (by hand, when wanted)
+
+The data directory of one Postgres major cannot be opened by the next, so changing the `db` image tag from 16 to a
+newer major on an existing `pgdata` volume fails to start. On the server:
+
+1. Take a dump while 16 is still running:
+   `docker compose -f docker-compose.prod.yml exec -T db pg_dumpall -U "$POSTGRES_USER" > pg16.sql`, and copy it
+   off the host (S3) before going further.
+2. Stop the stack, then move the old volume aside rather than deleting it (rename it, or keep an EBS snapshot).
+3. Change the `db` image tag in `docker-compose.prod.yml`, `docker-compose.yml` and the `e2e` service in
+   `.github/workflows/ci.yml` in one PR. From Postgres 18 the official image keeps its data in
+   `/var/lib/postgresql/<major>/docker`, so mount the volume at `/var/lib/postgresql` instead of
+   `/var/lib/postgresql/data`.
+4. Start only `db` on the new empty volume, restore with
+   `docker compose -f docker-compose.prod.yml exec -T db psql -U "$POSTGRES_USER" -d postgres < pg16.sql`, then
+   start the rest; `web` runs the migrations, and `/healthz` should report the database as up.
 
