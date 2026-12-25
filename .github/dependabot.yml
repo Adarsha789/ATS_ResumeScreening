@@ -11,6 +11,11 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint (peer typescript <6.1.0 as of 8.77) has no release for TypeScript 7 yet. Remove this
+      # once it does.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: docker # the base image in Dockerfile (pinned by digest)
     directory: /
@@ -25,6 +30,10 @@ updates:
       interval: weekly
       day: monday
       timezone: Asia/Kathmandu
+    ignore:
+      # A Postgres major needs a dump and restore of the data volume (docs/ROADMAP.md), so it is done by hand.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions # SHA pins in .github/workflows
     directory: /
