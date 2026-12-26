@@ -1,8 +1,9 @@
 # IQ Hire: production stack for a single 2 GB server (EC2 t3.small).
-# The app image is built by CI and pulled from ECR; nothing is built on the server.
-#   ECR_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/ats-hire IMAGE_TAG=<git sha> \
-#     docker compose -f docker-compose.prod.yml up -d
-# Settings come from .env next to this file (rendered from SSM /ats/prod/*). Only Caddy publishes ports.
+# The app image is built by CI and pulled from GHCR (ghcr.io/adarsha789/ats-hire); nothing is built on the server.
+# ECR_IMAGE (name kept from the ECR plan) holds the image and IMAGE_TAG the git sha; both come from .env.
+# Deploys go through deploy/server/deploy.sh, which adds deploy/server/docker-compose.awslogs.yml (see docs/RUNBOOK.md).
+# Settings come from .env next to this file (rendered from SSM /ats/prod/* by deploy/server/fetch-env.sh).
+# Only Caddy publishes ports.
 name: ats
 
 x-logging: &logging
