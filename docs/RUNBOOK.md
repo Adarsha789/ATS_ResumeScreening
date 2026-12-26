@@ -1,8 +1,8 @@
 # Runbook (production server)
 
-One EC2 t3.small in ap-southeast-2 (Sydney) running Docker Compose behind Cloudflare. Releases are pulled: CI
-publishes `ghcr.io/adarsha789/ats-hire:<git sha>` and, after approval, moves the `:prod` tag; the server notices
-within 2 minutes and deploys it. GitHub holds no AWS credentials (see [SECURITY.md](SECURITY.md)).
+One EC2 t3.small in ap-southeast-2 (Sydney) running Docker Compose behind Cloudflare. Releases are pulled: after you
+approve a run of the Deploy workflow, GitHub publishes `ghcr.io/adarsha789/ats-hire:<git sha>` and moves the `:prod`
+tag; the server notices within 2 minutes and deploys it. GitHub holds no AWS credentials (see [SECURITY.md](SECURITY.md)).
 
 Run everything as `ubuntu` unless it says `sudo`. Scripts are in `/opt/ats/app/deploy/server/`.
 
@@ -40,9 +40,26 @@ Container logs are in CloudWatch Logs, group `/ats/prod` (7 days), one stream pe
 
 ## Deploy
 
-Normal path: merge to `main`. CI builds and pushes `:<sha>`, then waits for the **production** environment approval
-(GitHub → Actions → the run → Review deployments → Approve). Approving moves `:prod`; within 2 minutes the watcher
-runs `deploy.sh <sha>`:
+### Approve a deploy
+
+Normal path: merge to `main`. When CI passes on `main`, the **Deploy** workflow (`.github/workflows/deploy.yml`)
+starts for exactly that commit and waits for you:
+
+1. GitHub → **Actions** → **Deploy** → the waiting run (or the email/notification "Review pending deployments").
+2. **Review deployments** → tick **production** → **Approve and deploy**. (Reject, or just leave it: it expires after
+   30 days.)
+3. The job pushes `ghcr.io/adarsha789/ats-hire:<sha>` (built from CI's layer cache; skipped if that tag exists),
+   points `:prod` at the same digest, then polls `SITE_URL/healthz` every 15 seconds until it reports the new sha.
+   It fails after 10 minutes if it never does, and says what to check.
+4. The run's summary shows the commit, the image digest and the time from approval to live.
+
+Deploys never overlap and a running one is never cancelled; if several merges are waiting, GitHub keeps only the
+newest waiting run. No AWS keys, OIDC or SSH are involved: the repository variable `SITE_URL` (Settings → Secrets
+and variables → Actions → Variables) is all the workflow knows about the server.
+
+### What the server does
+
+Within 2 minutes of `:prod` moving, the watcher runs `deploy.sh <sha>`:
 
 1. takes `/opt/ats/deploy.lock` (a second deploy waits),
 2. records the live release as the rollback target,
@@ -55,7 +72,8 @@ If any step fails it rolls back (step 2's release, its commit and its `.env`), e
 digest in `failed-digest` so it does not retry it every 2 minutes. Fix forward with a new commit, or retry the same
 one with `rm /opt/ats/failed-digest`.
 
-By hand (any commit that has an image on GHCR; the full 40-character sha):
+On the server, by hand (any commit that has an image on GHCR; the full 40-character sha). This bypasses the
+approval, so prefer the Actions tab:
 
 ```bash
 /opt/ats/app/deploy/server/deploy.sh <sha>
@@ -67,7 +85,24 @@ to apply a changed setting, below).
 The first deploy after the switch to CloudWatch logging recreates every container, including Postgres and Caddy:
 expect about a minute of 502s.
 
+### Make the GHCR package public (once, after the first push)
+
+GHCR creates the package as **private** on the first push, and the server reads it anonymously, so until it is
+public the watcher logs `no public image ghcr.io/adarsha789/ats-hire yet ...` every 2 minutes and the Deploy run's
+verify step times out.
+
+1. github.com → your profile → **Packages** → **ats-hire** (or
+   `https://github.com/users/Adarsha789/packages/container/ats-hire/settings`).
+2. **Package settings** → Danger Zone → **Change visibility** → **Public**, type the name to confirm.
+3. On the same page check that **Manage Actions access** lists `ATS_ResumeScreening` with the **Write** role (the
+   first push links it through the `org.opencontainers.image.source` label).
+
+Then re-run the failed Deploy run, or wait: the watcher picks `:prod` up on its next check.
+
 ## Pause and pin
+
+Pausing is done on the server and stops every deploy at once, whatever GitHub does. While paused, approved Deploy
+runs still move `:prod` but their verify step times out.
 
 ```bash
 touch /opt/ats/deploy-paused                  # watcher stops deploying (each check logs "paused")
@@ -80,7 +115,15 @@ To return to `:prod` straight away: `rm /opt/ats/deployed-digest`.
 
 ## Roll back
 
-A failed deploy rolls back by itself. To go back from a release that deployed fine but misbehaves:
+A failed deploy rolls back by itself on the server. To go back from a release that deployed fine but misbehaves:
+
+**From the Actions tab (preferred):** Actions → **Deploy** → **Run workflow** → branch `main`, **sha** = the full
+sha of the good release (from an earlier Deploy run's summary, or `cat /opt/ats/previous-tag` on the server) →
+**Run workflow**, then approve it. It does not rebuild: it points `:prod` at that existing image (it refuses a sha
+that was never published or is not on `main`) and waits for `/healthz` to report it. Run it with an empty sha to
+deploy the newest commit on `main` that passed CI.
+
+**On the server** (when GitHub is unavailable):
 
 ```bash
 touch /opt/ats/deploy-paused                                          # or the watcher may redeploy :prod
