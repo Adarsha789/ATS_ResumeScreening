@@ -57,7 +57,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:7.4.12-alpine
+    image: redis:8.12.2-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
     volumes:
