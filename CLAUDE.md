@@ -38,6 +38,10 @@ docker compose run --rm web totp-enroll <email>
 
 CI (`.github/workflows/ci.yml`) runs the jobs `test`, `e2e`, `docker` (build, offline model check, Trivy), `audit`, `gitleaks` and `codeql`. They are required checks on `main` by name, so don't rename them; actions are pinned to commit SHAs. `.npmrc` skips onnxruntime-node's GPU download.
 
+Deploys are pull-based (`deploy/server/`, see `docs/RUNBOOK.md`): CI publishes `ghcr.io/adarsha789/ats-hire:<sha>` and moves `:prod`; on the server a systemd timer runs `deploy-watch.sh`, which calls `deploy.sh <sha>` (health wait, automatic rollback to the previous image). GitHub holds no AWS credentials. Check those scripts with `shellcheck deploy/server/*.sh` (CI does, in the `test` job).
+
+**Migrations must stay backward compatible with the previous release**, because a rollback runs the previous image against the already-migrated database: add first (new nullable or defaulted columns, new tables), and remove or rename only in a later release once no running code uses the old shape.
+
 Production work is phased; progress, SSM settings and the manual AWS steps live in `docs/ROADMAP.md`. AWS resources are created by hand: change only repo code and config.
 
 ## Next.js 16 notes
@@ -67,7 +71,7 @@ This is not the Next.js in most training data; read `node_modules/next/dist/docs
 **Production behaviour (tests in `tests/server/hardening.test.ts`):**
 - Client IP for rate limiting comes only from proxy-set headers (`TRUST_CLOUDFLARE`, `TRUSTED_PROXY_COUNT`); Caddy overwrites `CF-Connecting-IP` and `X-Forwarded-For` with the verified IP.
 - Media goes to private S3 when `AWS_STORAGE_BUCKET_NAME` is set (instance role, no ACLs); downloads redirect to a short-lived signed URL after the permission checks, or stream from disk.
-- `/healthz` checks DB and Redis.
+- `/healthz` checks DB and Redis and reports the running git sha as `version` (from `IMAGE_TAG`).
 - Admin sign-in needs a staff account, password and a TOTP code (no reuse). Sentry is optional (`SENTRY_DSN`) and must not collect personal data (`src/server/sentry.ts`).
 - Security headers and CSP come from `next.config.ts` and `src/proxy.ts`; secure cookies and HSTS follow from an https `SITE_URL`.
 

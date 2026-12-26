@@ -1,0 +1,10 @@
+# Installed by deploy/server/install.sh. A run that is still going when the next one is due is not started twice.
+[Unit]
+Description=IQ Hire: check GHCR for a new :prod image every 2 minutes
+
+[Timer]
+OnCalendar=*:0/2
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

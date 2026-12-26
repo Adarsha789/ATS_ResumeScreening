@@ -91,7 +91,7 @@ describe("resume storage and downloads", () => {
   });
 
   it("S3: private upload under the prefix, signed redirect after the permission check", async () => {
-    restore = withEnv({ AWS_STORAGE_BUCKET_NAME: "ats-test-media", AWS_S3_REGION_NAME: "ap-south-1",
+    restore = withEnv({ AWS_STORAGE_BUCKET_NAME: "ats-test-media", AWS_S3_REGION_NAME: "ap-southeast-2",
       AWS_ACCESS_KEY_ID: "testing", AWS_SECRET_ACCESS_KEY: "testing" });
     const s3 = mockClient(s3Client() as unknown as S3Client);
     s3.on(PutObjectCommand).resolves({});
@@ -107,7 +107,7 @@ describe("resume storage and downloads", () => {
     expect(r.status).toBe(302);
     expect(r.headers.get("cache-control")).toBe("private, no-store");
     const url = new URL(r.headers.get("location")!);
-    expect(url.hostname).toBe("ats-test-media.s3.ap-south-1.amazonaws.com");
+    expect(url.hostname).toBe("ats-test-media.s3.ap-southeast-2.amazonaws.com");
     expect(url.pathname).toBe(`/media/${resume.fileKey}`);
     expect(url.searchParams.get("X-Amz-Expires")).toBe("300");
     expect(url.searchParams.get("X-Amz-Signature")).toBeTruthy();
@@ -262,12 +262,19 @@ describe("password reset", () => {
 
 describe("health check", () => {
   it("database ok, Redis skipped without REDIS_URL", async () => {
-    expect(await health()).toEqual({ status: 200, body: { ok: true, db: "ok", redis: "skipped" } });
+    restore = withEnv({ IMAGE_TAG: undefined });
+    expect(await health()).toEqual({ status: 200, body: { ok: true, version: "unknown", db: "ok", redis: "skipped" } });
+  });
+
+  it("reports the running git sha from IMAGE_TAG", async () => {
+    const sha = "0123456789abcdef0123456789abcdef01234567";
+    restore = withEnv({ IMAGE_TAG: sha });
+    expect((await health()).body.version).toBe(sha);
   });
 
   it("Redis down is a 503", async () => {
-    restore = withEnv({ REDIS_URL: "redis://127.0.0.1:1/0" });
+    restore = withEnv({ REDIS_URL: "redis://127.0.0.1:1/0", IMAGE_TAG: undefined });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    expect(await health()).toEqual({ status: 503, body: { ok: false, db: "ok", redis: "error" } });
+    expect(await health()).toEqual({ status: 503, body: { ok: false, version: "unknown", db: "ok", redis: "error" } });
   });
 });

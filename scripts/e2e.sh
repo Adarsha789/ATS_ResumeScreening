@@ -4,6 +4,7 @@
 set -euo pipefail
 : "${DATABASE_URL:?set DATABASE_URL to a disposable Postgres database}"
 export PORT="${PORT:-3100}" ENABLE_SEMANTIC="${ENABLE_SEMANTIC:-0}" NEXT_TELEMETRY_DISABLED=1
+export IMAGE_TAG="${IMAGE_TAG:-0123456789abcdef0123456789abcdef01234567}"
 export SITE_URL="http://localhost:${PORT}" E2E_BASE_URL="http://localhost:${PORT}"
 export MEDIA_ROOT="${MEDIA_ROOT:-$(mktemp -d)}"
 unset REDIS_URL

@@ -1,8 +1,15 @@
 # Production roadmap (AWS)
 
-Target: one EC2 t3.small (Ubuntu 24.04, x86, ap-south-1) running Docker Compose behind Cloudflare, with an S3 bucket,
-ECR repo `ats-hire`, settings in SSM Parameter Store under `/ats/prod/NAME`, a server IAM role (S3/SSM/ECR) and a
-GitHub OIDC deploy role. AWS resources are created by hand in the console; this repo only holds code and config.
+Target: one EC2 t3.small (Ubuntu 24.04, x86, **ap-southeast-2**, Sydney) running Docker Compose behind Cloudflare, with
+an S3 bucket, settings in SSM Parameter Store under `/ats/prod/NAME`, CloudWatch Logs (`/ats/prod`) and a server IAM
+role (SSM/S3/CloudWatch Logs). Images are published to GHCR (`ghcr.io/adarsha789/ats-hire`, public) and the server
+pulls new releases; GitHub holds no AWS credentials. AWS resources are created by hand in the console; this repo only
+holds code and config.
+
+Changed in Phase 5: the account is on the AWS Free plan, which is locked to ap-southeast-2 and blocks IAM OIDC
+identity providers, so the earlier plan (ap-south-1, ECR, a GitHub OIDC deploy role) was dropped. Older phases below
+still mention it. Why, and what replaces it: [SECURITY.md](SECURITY.md). Operations: [RUNBOOK.md](RUNBOOK.md).
+Settings: [SECRETS.md](SECRETS.md).
 
 Each phase is one branch and one PR.
 
@@ -14,6 +21,8 @@ Each phase is one branch and one PR.
 | 3b | Next.js move: the app (pages, auth, recruiter/candidate flows, admin, S3, Sentry) | Done (`phase-3b-nextjs`) |
 | 3c | Next.js move: Docker/CI/docs switch-over, delete Django and Python | Done (`phase-3c-switch-over`) |
 | 4 | CI hardening: least privilege, caches, coverage, security scans, Dependabot | Done (`phase-4-ci-hardening`) |
+| 5 | Server scripts and ops docs: pull-based deploy, rollback, CloudWatch logs, backups, runbook | Done (`phase-5-server-ops`) |
+| 6 | Publish images to GHCR (`:<sha>`, `:prod` after approval) | Next |
 
 ## Phase 1: Code hardening
 
@@ -37,7 +46,8 @@ Each phase is one branch and one PR.
 
 ### Settings to create in SSM for production (`/ats/prod/NAME`)
 
-Current list (updated in Phase 3c for the Next.js app):
+The current list, with types and rotation, is in [SECRETS.md](SECRETS.md) (since Phase 5; region ap-southeast-2).
+The list as of Phase 3c:
 
 Secrets as SecureString: `POSTGRES_PASSWORD` (letters and digits only: it goes inside the database URL),
 `SMTP_PASSWORD`, `SENTRY_DSN`, `ADMIN_URL`.
@@ -235,3 +245,56 @@ newer major on an existing `pgdata` volume fails to start. On the server:
    `docker compose -f docker-compose.prod.yml exec -T db psql -U "$POSTGRES_USER" -d postgres < pg16.sql`, then
    start the rest; `web` runs the migrations, and `/healthz` should report the database as up.
 
+## Phase 5: Server scripts and ops docs
+
+Pull-based deploy for the Free plan (no OIDC, no AWS credentials in GitHub). Everything is in `deploy/server/`.
+
+- [x] `fetch-env.sh`: SSM `/ats/prod/*` (ap-southeast-2) → `.env` (mode 600, written atomically, values
+      single-quoted so Compose takes `$` literally; refuses a value with a quote or line break, and an empty
+      result), then appends `/opt/ats/image.env`. `/opt/ats/fetch-env.sh` is a symlink to it.
+- [x] `deploy.sh <sha>`: runs from a temp copy (a checkout can rewrite it), `flock` so deploys never overlap,
+      records the live image, commit and `.env` as the rollback target, checks out the commit, writes `image.env`
+      (`ECR_IMAGE=ghcr.io/adarsha789/ats-hire`, `IMAGE_TAG=<sha>`), renders `.env`, pulls `web` and `worker`,
+      `up -d --wait` (5 minutes) with the awslogs override, and checks that `/healthz` reports the sha. On failure
+      it rolls back and exits 1. Keeps 3 app images (never the live one or the rollback target). Tested locally
+      with a stub `docker`: first deploy from `ats-hire:manual`, a repeat, a failure with rollback (including back
+      to a pre-Phase-5 commit without the override file) and image pruning.
+- [x] `deploy-watch.sh` with `ats-deploy-watch.service`/`.timer` (every 2 minutes, as `ubuntu`, journal): reads
+      `:prod` anonymously from GHCR (index → linux/amd64 → `org.opencontainers.image.revision`), deploys when the
+      digest differs from `/opt/ats/deployed-digest`, skips a digest whose deploy failed (`failed-digest`), does
+      nothing while `/opt/ats/deploy-paused` exists, and logs one line and exits 0 while no public `:prod` exists.
+      Tested against GHCR (our missing package, and a public multi-arch image).
+- [x] `docker-compose.awslogs.yml`: every service logs to CloudWatch `/ats/prod` (`tag {{.Name}}`, non-blocking).
+      A changed driver drops the base file's json-file options (checked with `docker compose config`).
+- [x] `backup.sh` (`pg_dump | gzip` → `s3://$AWS_STORAGE_BUCKET_NAME/backups/db/`, bucket read from `.env`,
+      partial upload removed on failure, size check) and `restore.sh` (scratch database, `jobs` row count against
+      the live one, always dropped).
+- [x] `install.sh` (sudo, idempotent): checks prerequisites (Docker with compose and buildx, the AWS CLI snap, jq,
+      `ubuntu` in the docker group, the clone), installs and enables the timer, makes the symlink (keeps an old
+      file as `.bak-<time>`), puts exactly one backup line in ubuntu's crontab, prints what changed; never touches
+      the containers.
+- [x] `/healthz` reports `version` (the git sha, from `IMAGE_TAG`); tests in `hardening.test.ts` and e2e.
+- [x] CLAUDE.md: migrations stay backward compatible (add first, remove in a later release) so a rollback works.
+- [x] Docs: `RUNBOOK.md`, `SECRETS.md`, `SECURITY.md`; `.env.example` and the S3 region default now ap-southeast-2.
+- [x] CI: `shellcheck deploy/server/*.sh`, as a step in the `test` job (job names unchanged).
+
+### Manual steps (Phase 5)
+
+On the server, as `ubuntu` unless marked:
+
+1. Bring the repo up to date (only files change; the running containers are untouched):
+   `git -C /opt/ats/app fetch && git -C /opt/ats/app checkout --detach origin/main`.
+2. `sudo /opt/ats/app/deploy/server/install.sh` and read its summary. It enables the timer: until Phase 6 publishes
+   `:prod`, the journal shows one "no public image" line every 2 minutes.
+3. Replace the `dc` alias in `~/.bashrc` with the one in [RUNBOOK.md](RUNBOOK.md) (adds the awslogs override).
+4. `/opt/ats/fetch-env.sh` should print `wrote 16 settings`. The values in `.env` are now single-quoted.
+5. Instance role, in IAM: S3 `GetObject`/`PutObject`/`DeleteObject` on `backups/db/*` as well as `media/*`, and
+   `ListBucket` for both prefixes; CloudWatch Logs `CreateLogStream` and `PutLogEvents` on `/ats/prod` (already
+   there). The ECR permissions can go. Details: [SECURITY.md](SECURITY.md).
+6. `/opt/ats/app/deploy/server/backup.sh`, then `/opt/ats/app/deploy/server/restore.sh`: both end with `OK`.
+7. S3 → the bucket → Management → Lifecycle rule for the prefix `backups/db/`: expire current versions after 30 days
+   (or what you choose).
+8. After the next nightly run (`tail /opt/ats/backup.log`), delete the old `/opt/ats/backup.sh` and the
+   `/opt/ats/fetch-env.sh.bak-*` copy.
+9. The first deploy (Phase 6) switches logging to CloudWatch and recreates every container, including Postgres and
+   Caddy: about a minute of downtime.

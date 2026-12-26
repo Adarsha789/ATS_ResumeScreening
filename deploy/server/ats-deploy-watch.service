@@ -1,0 +1,17 @@
+# Installed by deploy/server/install.sh into /etc/systemd/system. Started by ats-deploy-watch.timer.
+[Unit]
+Description=IQ Hire: deploy a new ghcr.io/adarsha789/ats-hire:prod image
+Documentation=file:///opt/ats/app/docs/RUNBOOK.md
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+# The AWS CLI is a snap.
+Environment=PATH=/snap/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/opt/ats/app/deploy/server/deploy-watch.sh
+# A deploy waits up to 5 minutes for health, plus pulls and a possible rollback.
+TimeoutStartSec=25min
+Nice=5
