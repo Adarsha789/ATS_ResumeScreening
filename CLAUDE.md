@@ -24,7 +24,9 @@ npm run db:generate         # after editing src/db/schema.ts: writes a migration
 npm run admin:create -- <email>   # staff user; then npm run totp:enroll -- <email> (admin needs a TOTP code)
 ```
 
-`npm run build` runs `next build` (standalone output) and `scripts/bundle.mjs`, which bundles the worker and CLI scripts into `dist/*.mjs` for the image.
+Tests: `vitest.config.ts` forces `ENABLE_SEMANTIC=0`, so unit tests use the token-overlap fallback unless `TEST_SEMANTIC=1`. Server tests call `useTestDb()` from `tests/server/helpers.ts` (a migrated in-memory PGlite per file, emptied before each test, temp `MEDIA_ROOT`); resume fixtures are in `tests/fixtures/`. `scripts/e2e.sh` needs a disposable Postgres: it runs the standalone server on port 3100 without Redis, logs to `/tmp/iqhire-e2e.log` (`E2E_LOG`), and `E2E_SKIP_BUILD=1` reuses an existing `.next/standalone`. `make lint` runs typecheck and lint together. Gitleaks also runs as a pre-commit hook (`.pre-commit-config.yaml`); allow-list known test secrets in `.gitleaksignore`.
+
+`npm run build` runs `next build` (standalone output) and `scripts/bundle.mjs`, which bundles the worker and CLI scripts into `dist/*.mjs` for the image. The Dockerfile bakes the embedding model in with `dist/fetch-model.mjs`, so production never downloads it at runtime (CI checks this with the network off).
 
 Docker (web, worker, Postgres, Redis, Caddy). `docker/entrypoint.sh` dispatches on `web` (runs migrations, then the Next.js server) / `worker` / `migrate` / `create-admin` / `totp-enroll`. `docker-compose.yml` is the local stack (builds the image, Caddy on :8080); `docker-compose.prod.yml` is production on a 2 GB EC2 host (pulls `${ECR_IMAGE}:${IMAGE_TAG}`, never builds, memory limits, only Caddy publishes ports, `docker/Caddyfile.prod` behind Cloudflare). Compose builds `DATABASE_URL` from `POSTGRES_*`, so the password must be URL-safe.
 
