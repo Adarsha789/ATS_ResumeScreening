@@ -1,0 +1,28 @@
+# Override for docker-compose.prod.yml: send every container's logs to CloudWatch Logs (/ats/prod, 7-day retention).
+# The Docker daemon writes with the instance role. A changed driver drops the json-file options of the base file.
+# deploy.sh uses it:
+#   docker compose -f docker-compose.prod.yml -f deploy/server/docker-compose.awslogs.yml up -d
+# One log stream per container. `docker compose logs` keeps working on the server (Docker's dual logging keeps a
+# small local copy).
+
+x-awslogs: &awslogs
+  driver: awslogs
+  options:
+    awslogs-group: /ats/prod
+    awslogs-region: ap-southeast-2
+    tag: "{{.Name}}"
+    # Never block the app when CloudWatch is slow; the buffer drops lines if it fills.
+    mode: non-blocking
+    max-buffer-size: 4m
+
+services:
+  web:
+    logging: *awslogs
+  worker:
+    logging: *awslogs
+  db:
+    logging: *awslogs
+  redis:
+    logging: *awslogs
+  caddy:
+    logging: *awslogs
