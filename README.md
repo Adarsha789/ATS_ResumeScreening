@@ -58,21 +58,16 @@ queue. The embedding model is baked into the image.
 
 ## Production on AWS (2 GB server)
 
-`docker-compose.prod.yml` runs a prebuilt image from ECR behind Cloudflare (`docker/Caddyfile.prod`), with memory
-limits sized for a t3.small. See [docs/ROADMAP.md](docs/ROADMAP.md) for progress, the settings and the manual AWS steps.
+One EC2 t3.small in ap-southeast-2 behind Cloudflare. `docker-compose.prod.yml` runs a prebuilt image from GHCR
+(`ghcr.io/adarsha789/ats-hire`) with memory limits; nothing is built on the server. Releases are pulled: a systemd
+timer on the server deploys the image tagged `:prod` with `deploy/server/deploy.sh` (health wait, automatic rollback),
+so GitHub holds no AWS credentials. Settings come from SSM Parameter Store, logs go to CloudWatch, and the database is
+backed up nightly to S3.
 
-```bash
-ECR_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/ats-hire IMAGE_TAG=<tag> make up PROD=1
-```
-
-### Backups
-
-```bash
-docker compose -f docker-compose.prod.yml exec db pg_dump -U ats ats | gzip > backup-$(date +%F).sql.gz
-docker run --rm -v ats_media:/m -v "$PWD":/b alpine tar czf /b/media-$(date +%F).tgz -C /m .   # only without S3
-```
-
-Schedule both daily (cron) and copy them off the server.
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): deploy, pause, rollback, backups and restore, incidents
+- [docs/SECRETS.md](docs/SECRETS.md): every setting and how to rotate it
+- [docs/SECURITY.md](docs/SECURITY.md): accounts, the release path, why there is no OIDC
+- [docs/ROADMAP.md](docs/ROADMAP.md): progress and the manual AWS steps
 
 ## SEO built in
 
@@ -83,4 +78,4 @@ Server-rendered pages, canonical URLs, Open Graph/Twitter cards, `robots.txt`, s
 - [ ] Legal review of the privacy and terms pages (`src/app/privacy/`, `src/app/terms/`; drafts)
 - [ ] Real `SUPPORT_EMAIL` and SMTP credentials
 - [ ] Google Search Console + sitemap submission
-- [ ] Daily backups scheduled
+- [ ] Daily backups scheduled (`deploy/server/install.sh` sets up the cron job; test with `restore.sh`)
