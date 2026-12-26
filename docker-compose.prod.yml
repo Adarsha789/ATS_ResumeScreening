@@ -84,7 +84,7 @@ services:
           memory: 384M
 
   redis:
-    image: redis:7.4.12-alpine
+    image: redis:8.12.2-alpine
     restart: unless-stopped
     # Broker + cache. noeviction so queued tasks are never dropped.
     command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction"]
