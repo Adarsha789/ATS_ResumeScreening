@@ -42,7 +42,7 @@ Production work is phased; progress, SSM settings and the manual AWS steps live 
 
 ## Next.js 16 notes
 
-This is not the Next.js in most training data; read `node_modules/next/dist/docs/` before using an API you are unsure of. In particular: middleware is `src/proxy.ts` (`export function proxy`, always Node); `params`, `searchParams`, `cookies()` and `headers()` are async; `forbidden()` needs `experimental.authInterrupts`. A server action that is bound to an argument (`.bind`) and used with `useActionState` hangs when the form is submitted without JavaScript, so pass ids in hidden inputs instead (the e2e tests submit forms without JavaScript and catch this).
+This is not the Next.js in most training data; read `node_modules/next/dist/docs/` before using an API you are unsure of (`next dev` writes the same reminder into `AGENTS.md` and puts it back if it is deleted). In particular: middleware is `src/proxy.ts` (`export function proxy`, always Node); `params`, `searchParams`, `cookies()` and `headers()` are async; `forbidden()` needs `experimental.authInterrupts`. A server action that is bound to an argument (`.bind`) and used with `useActionState` hangs when the form is submitted without JavaScript, so pass ids in hidden inputs instead (the e2e tests submit forms without JavaScript and catch this).
 
 ## Architecture
 
