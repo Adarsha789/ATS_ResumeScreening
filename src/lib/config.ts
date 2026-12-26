@@ -36,7 +36,7 @@ export const config = {
 
   // Optional private S3 media; credentials come from the instance role.
   get s3Bucket() { return env("AWS_STORAGE_BUCKET_NAME"); },
-  get s3Region() { return env("AWS_S3_REGION_NAME", "ap-south-1"); },
+  get s3Region() { return env("AWS_S3_REGION_NAME", "ap-southeast-2"); },
   get s3Prefix() { return env("AWS_S3_MEDIA_PREFIX", "media").replace(/^\/+|\/+$/g, ""); },
   get s3UrlExpire() { return int("AWS_S3_URL_EXPIRE", 300); },
 
@@ -46,6 +46,9 @@ export const config = {
   get smtpUser() { return env("SMTP_USER"); },
   get smtpPassword() { return env("SMTP_PASSWORD"); },
   get defaultFromEmail() { return env("DEFAULT_FROM_EMAIL", `${this.brandName} <no-reply@example.com>`); },
+
+  /** Git sha of the running image (IMAGE_TAG, appended to .env by the deploy scripts); "unknown" outside a deploy. */
+  get release() { return env("IMAGE_TAG") || "unknown"; },
 
   get sentryDsn() { return env("SENTRY_DSN"); },
   get sentryEnvironment() { return env("SENTRY_ENVIRONMENT", "production"); },

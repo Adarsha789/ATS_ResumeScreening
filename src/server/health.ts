@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 
 import { db } from "@/db";
+import { config } from "@/lib/config";
 
 import { redis } from "./redis";
 
@@ -32,5 +33,5 @@ async function checkRedis(): Promise<Check> {
 export async function health() {
   const checks = { db: await checkDb(), redis: await checkRedis() };
   const ok = Object.values(checks).every((v) => v === "ok" || v === "skipped");
-  return { status: ok ? 200 : 503, body: { ok, ...checks } };
+  return { status: ok ? 200 : 503, body: { ok, version: config.release, ...checks } };
 }

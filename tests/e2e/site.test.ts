@@ -37,7 +37,9 @@ describe("public site", () => {
     const home = await b.get("/");
     expect(home.html.match(/<span class="logo-mark" aria-hidden="true">IQ<\/span>/g)).toHaveLength(2);
     expect(home.html).toContain("<small>by Unreal IQ Solutions</small>");
-    expect((await b.get("/healthz")).html).toBe('{"ok":true,"db":"ok","redis":"skipped"}');
+    // scripts/e2e.sh sets IMAGE_TAG, as .env does on the server.
+    expect(JSON.parse((await b.get("/healthz")).html)).toEqual(
+      { ok: true, version: process.env.IMAGE_TAG ?? "unknown", db: "ok", redis: "skipped" });
     const robots = await b.get("/robots.txt");
     expect(robots.html).toContain("Disallow: /app/");
     expect(robots.html).toContain("Sitemap:");
