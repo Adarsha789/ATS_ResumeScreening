@@ -14,10 +14,13 @@ What protects the code, the release path and the server, and which parts are set
 - **Secret scanning and push protection** on. `gitleaks` scans the whole history in CI and as a pre-commit hook.
 - **CI:** read-only `GITHUB_TOKEN` by default, every action pinned to a commit SHA, CodeQL and Trivy results in the
   Security tab, `npm audit` for production dependencies.
-- **Release path (Phase 6):** only the workflow on `main` pushes images to GHCR, with the built-in `GITHUB_TOKEN`
-  (`packages: write` in that job only). Moving `:prod` waits for the **production** environment, whose required
-  reviewer is you. The package is public so the server can pull it anonymously: the image holds no settings or
-  secrets (they are read from SSM at runtime) and the source is public anyway.
+- **Release path:** only `.github/workflows/deploy.yml` pushes images, with the built-in `GITHUB_TOKEN`
+  (`contents: read`, `packages: write`, `actions: read`; CI itself stays read-only). Every run waits for the
+  **production** environment, whose required reviewer is you and which only `main` may deploy to; it builds only
+  commits that passed CI on `main` and refuses a commit that is not on `main`. The package is public so the server
+  can pull it anonymously: the image holds no settings or secrets (they are read from SSM at runtime) and the source
+  is public anyway. The environment's "Allow administrators to bypass" setting lets you skip your own approval;
+  turn it off for a strict gate.
 
 ## AWS
 

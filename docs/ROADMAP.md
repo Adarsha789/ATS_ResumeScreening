@@ -22,7 +22,7 @@ Each phase is one branch and one PR.
 | 3c | Next.js move: Docker/CI/docs switch-over, delete Django and Python | Done (`phase-3c-switch-over`) |
 | 4 | CI hardening: least privilege, caches, coverage, security scans, Dependabot | Done (`phase-4-ci-hardening`) |
 | 5 | Server scripts and ops docs: pull-based deploy, rollback, CloudWatch logs, backups, runbook | Done (`phase-5-server-ops`) |
-| 6 | Publish images to GHCR (`:<sha>`, `:prod` after approval) | Next |
+| 6 | CD without AWS credentials: Deploy workflow publishes to GHCR after approval, the server pulls | Done (`phase-6-ghcr-deploy`) |
 
 ## Phase 1: Code hardening
 
@@ -298,3 +298,43 @@ On the server, as `ubuntu` unless marked:
    `/opt/ats/fetch-env.sh.bak-*` copy.
 9. The first deploy (Phase 6) switches logging to CloudWatch and recreates every container, including Postgres and
    Caddy: about a minute of downtime.
+
+## Phase 6: CD without AWS credentials
+
+GitHub publishes, the server pulls. `.github/workflows/deploy.yml`:
+
+- [x] Triggered by `workflow_run` when CI completes successfully on a push to `main` (only this repo's, not pull
+      requests), and deploys exactly that run's head sha. `workflow_dispatch` with an optional `sha` makes an
+      existing build prod again (rollback, no rebuild); with no sha it takes the newest commit on `main` that passed
+      CI. A sha must be 40 hex characters and on `main`.
+- [x] `environment: production` (required reviewer, `main` only): every run waits for approval. Permissions
+      `contents: read`, `packages: write`, `actions: read` (to find the newest successful CI run). Concurrency group
+      `deploy-production`, never cancelling a running deploy.
+- [x] Logs in to ghcr.io with `GITHUB_TOKEN`; skips the build if `:<sha>` exists, else builds linux/amd64 with buildx
+      from CI's gha cache and pushes it with `org.opencontainers.image.revision=<sha>`,
+      `org.opencontainers.image.source` and `title`. Checks the revision label, then points `:prod` at the same
+      digest with `imagetools create` (no rebuild) and checks it.
+- [x] Verify: polls `${{ vars.SITE_URL }}/healthz` every 15 s for up to 10 minutes until `version` is the sha; on
+      timeout the error names the likely causes (package still private, `journalctl -u ats-deploy-watch`, a paused or
+      failed deploy, Cloudflare challenging the runners).
+- [x] Job summary: commit, image and whether it was built, digest, approval → `:prod` and approval → live.
+- [x] No AWS keys, no OIDC, no SSH. actionlint is clean; the summary and verify scripts and the `imagetools` formats
+      were tried locally against real GHCR images. The first real run is the merge of this phase.
+- [x] RUNBOOK: approving a deploy, rolling back from the Actions tab, making the package public, pausing.
+
+### Manual steps (Phase 6)
+
+1. Merge, wait for CI on `main`, then approve the Deploy run (Actions → Deploy → Review deployments → production →
+   Approve and deploy). The first push creates the package as **private**.
+2. As soon as the run's log shows `:prod -> sha256:...` (the verify step then waits up to 10 minutes), make the
+   package public: `https://github.com/users/Adarsha789/packages/container/ats-hire/settings` → Change visibility →
+   Public; check that Manage Actions access lists the repo with Write. Within 2 minutes the server deploys it
+   (`journalctl -u ats-deploy-watch -f`); this first deploy recreates every container, about a minute of downtime.
+   If the verify step timed out first, re-run the run (it skips the build).
+3. `SITE_URL` (repository variable) is `http://13.238.232.120` today. When the domain and Cloudflare are in place,
+   change it to `https://<domain>`; if the security group then only admits Cloudflare, GitHub's runners reach the
+   site through Cloudflare, so make sure Cloudflare does not challenge them (or the verify step fails although the
+   deploy worked).
+4. Optional: in the `production` environment turn off "Allow administrators to bypass configured protection rules"
+   so even you cannot skip the approval.
+

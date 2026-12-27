@@ -38,7 +38,7 @@ docker compose run --rm web totp-enroll <email>
 
 CI (`.github/workflows/ci.yml`) runs the jobs `test`, `e2e`, `docker` (build, offline model check, Trivy), `audit`, `gitleaks` and `codeql`. They are required checks on `main` by name, so don't rename them; actions are pinned to commit SHAs. `.npmrc` skips onnxruntime-node's GPU download.
 
-Deploys are pull-based (`deploy/server/`, see `docs/RUNBOOK.md`): CI publishes `ghcr.io/adarsha789/ats-hire:<sha>` and moves `:prod`; on the server a systemd timer runs `deploy-watch.sh`, which calls `deploy.sh <sha>` (health wait, automatic rollback to the previous image). GitHub holds no AWS credentials. Check those scripts with `shellcheck deploy/server/*.sh` (CI does, in the `test` job).
+Deploys are pull-based (`deploy/server/`, see `docs/RUNBOOK.md`): after CI passes on `main`, `.github/workflows/deploy.yml` (a separate workflow, triggered by `workflow_run`, so it is not a required check) waits for approval in the `production` environment, publishes `ghcr.io/adarsha789/ats-hire:<sha>` and moves `:prod`; on the server a systemd timer runs `deploy-watch.sh`, which calls `deploy.sh <sha>` (health wait, automatic rollback to the previous image). GitHub holds no AWS credentials. Check those scripts with `shellcheck deploy/server/*.sh` (CI does, in the `test` job).
 
 **Migrations must stay backward compatible with the previous release**, because a rollback runs the previous image against the already-migrated database: add first (new nullable or defaulted columns, new tables), and remove or rename only in a later release once no running code uses the old shape.
 
