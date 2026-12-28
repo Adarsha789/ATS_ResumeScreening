@@ -31,7 +31,7 @@
     "ioredis": "6.2.0",
     "mammoth": "1.13.1",
     "next": "16.5.3",
-    "nodemailer": "10.6.6",
+    "nodemailer": "11.2.0",
     "pg": "8.23.1",
     "qrcode-terminal": "0.12.0",
     "react": "19.3.1",
